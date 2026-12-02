@@ -127,21 +127,31 @@ function pumpBubble() {
   const now = performance.now();
   if (now < bubbleBusyUntil || !bubbleQueue.length) { if (bubbleQueue.length) setTimeout(pumpBubble, bubbleBusyUntil - now + 20); return; }
   const it = bubbleQueue.shift();
-  const b = $('#bubble'); b.innerHTML = it.html; b.classList.add('show');
+  const b = $('#bubble'); b.innerHTML = `<div class="bq">${it.html}</div>`; b.classList.add('show'); bubbleSpot = '';
   bubbleBusyUntil = now + Math.min(it.dur, bubbleQueue.length ? 2200 : it.dur);
   scene.frogTalk(Math.min(2200, it.dur * 0.5));
   if (it.mood) scene.frogMood(it.mood);
   clearTimeout(bubbleHideT); bubbleHideT = setTimeout(() => { b.classList.remove('show'); scene.frogMood('idle'); }, it.dur);
   if (bubbleQueue.length) setTimeout(pumpBubble, bubbleBusyUntil - now + 20);
 }
+// Die Sprechblase dockt neben/über dem Brett an – nie darauf
+let bubbleSpot = '';
 function positionBubble() {
   const b = $('#bubble'); if (!b.classList.contains('show')) return;
-  const p = scene.frogScreenPos();
-  const w = b.offsetWidth, W = window.innerWidth;
-  const panelW = document.body.classList.contains('panel-open') && W > 900 ? $('#panel').offsetWidth : 0;
-  let x = Math.max(12, Math.min(W - panelW - w - 12, p.x - w / 2));
-  let y = Math.max(64, p.y - b.offsetHeight - 6);
-  b.style.transform = `translate(${x}px, ${y}px)`;
+  const R = scene.boardScreenRect();
+  const headerH = 64, pad = 12;
+  const left = R.x0 - R.left - pad, right = R.left + R.W - R.x1 - pad, top = R.y0 - headerH - 6;
+  let css;
+  if (left >= 250) css = { left: R.left + pad, top: headerH + 8, maxWidth: Math.min(380, left - pad), maxHeight: R.H - 90, cls: 'side' };
+  else if (right >= 250) css = { left: R.x1 + pad, top: headerH + 8, maxWidth: Math.min(380, right - pad), maxHeight: R.H - 90, cls: 'side' };
+  else if (top >= 56) { const w = Math.max(220, Math.min(420, R.W / 2 - 70)); css = { left: R.left + pad, top: headerH + 4, maxWidth: w, maxHeight: top, cls: 'top' }; }
+  else css = { left: R.left + pad, top: headerH + 4, maxWidth: Math.min(420, R.W - 24), maxHeight: 64, cls: 'top tiny' };
+  const key = JSON.stringify(css);
+  if (key === bubbleSpot) return;
+  bubbleSpot = key;
+  b.style.transform = `translate(${Math.round(css.left)}px, ${Math.round(css.top)}px)`;
+  b.style.maxWidth = css.maxWidth + 'px'; b.style.maxHeight = css.maxHeight + 'px';
+  b.className = 'show ' + css.cls;
 }
 function addLog(html, cls = '') {
   const log = $('#coachLog'); if (!log) return;
@@ -165,7 +175,7 @@ function renderIdlePanel() {
       <button class="btn" data-act="roadmap">Lernpfad (Buch als Karte)</button>
       <button class="btn" data-act="plan">Dein Trainingsplan</button>
     </div>
-    <p class="muted small">Tasten: <kbd>Leertaste</kbd> Uhr drücken · <kbd>H</kbd> Hilfe · <kbd>I</kbd> Ungleichgewichte · <kbd>V</kbd> Ansicht · <kbd>←</kbd><kbd>→</kbd> Züge</p>
+    <p class="muted small">Tasten: <kbd>Leertaste</kbd> Uhr drücken · <kbd>H</kbd> Hilfe · <kbd>I</kbd> Ungleichgewichte · <kbd>V</kbd> Ansicht · <kbd>←</kbd><kbd>→</kbd> Züge · Rechte Maustaste: Kamera drehen</p>
   </div>`, { title: 'Joker Chess', sub: 'Professor Quak wartet' });
 }
 
@@ -979,7 +989,7 @@ function openAbout() {
   <div class="about">
   <p><b>Spielen:</b> Figuren ziehen per Klick oder Drag & Drop. Mit Uhr: nach jedem Zug die <b>Uhr drücken</b> (Knopf rechts am Tisch oder <kbd>Leertaste</kbd>) – erst dann ist der Gegner dran.</p>
   <p><b>Hilfe-Knopf</b> (links am Tisch, <kbd>H</kbd>): zeigt die 3 besten Stockfish-Züge als Pfeile. Wie oft man drücken darf, legt ihr vor der Partie fest.</p>
-  <p><b>Kamera:</b> Ziehen mit der Maus dreht, Mausrad zoomt, <kbd>V</kbd> wechselt die Ansicht.</p>
+  <p><b>Figuren:</b> anklicken und Zielfeld anklicken – oder ziehen. <b>Kamera:</b> rechte Maustaste ziehen dreht, Mausrad zoomt, <kbd>V</kbd> wechselt die Ansicht (am Tisch / von oben / tief). Auf dem Handy: zwei Finger.</p>
   <p><b>Online spielen:</b> Dafür muss die Seite online liegen. Am einfachsten: <b>app.netlify.com/drop</b> öffnen und die Datei <code>index.html</code> (bzw. den Ordner) hineinziehen. Dann „Online gegen Freund → Spiel erstellen“ und den Link schicken.</p>
   <p><b>Fortschritt</b> (Elo-Schätzung, Fehler-Trainer, Wiederholungen) wird in deinem Browser gespeichert.</p>
   <p class="muted small">Engine: Stockfish 10 (GPL) via CDN · 3D: three.js · Buch-Modus als Begleitkurs zu J. Silman, „How to Reassess Your Chess“ (3. Aufl.) – mit eigenen Erklärungen und Beispielen.</p></div>`);

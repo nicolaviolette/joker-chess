@@ -59,8 +59,8 @@ function knightHeadGeo() {
   const s = new THREE.Shape();
   const P = [[-0.2, 0], [0.2, 0], [0.19, 0.12], [0.1, 0.24], [0.12, 0.31], [0.27, 0.37], [0.36, 0.45], [0.34, 0.52], [0.24, 0.55], [0.14, 0.6], [0.12, 0.7], [0.04, 0.78], [0.0, 0.7], [-0.08, 0.68], [-0.19, 0.58], [-0.25, 0.42], [-0.25, 0.2]];
   s.moveTo(P[0][0], P[0][1]); for (const [x, y] of P.slice(1)) s.lineTo(x, y); s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 3, curveSegments: 4 });
-  g.translate(0, 0, -0.08);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.045, bevelSegments: 3, curveSegments: 4 });
+  g.translate(0, 0, -0.11);
   return g;
 }
 
@@ -94,8 +94,8 @@ export class Table3D {
     const pm = new THREE.PMREMGenerator(r);
     scene.environment = pm.fromScene(new RoomEnvironment(r), 0.04).texture;
 
-    this.camera = new THREE.PerspectiveCamera(46, W / H, 0.1, 200);
-    this.camera.position.set(0, 9.5, 13.5);
+    this.camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 200);
+    this.camera.position.set(0, 13.5, 9.5);
 
     // Licht
     scene.add(new THREE.HemisphereLight(0xffe7c4, 0x1a1210, 0.55));
@@ -127,8 +127,11 @@ export class Table3D {
     window.addEventListener('pointerup', (e) => this._onUp(e));
 
     const c = this.controls = new OrbitControls(this.camera, el);
-    c.target.set(0, 1.2, -1.2); c.enableDamping = true; c.dampingFactor = 0.08; c.enablePan = false;
-    c.minDistance = 9; c.maxDistance = 26; c.minPolarAngle = 0.05; c.maxPolarAngle = 1.2;
+    c.target.set(0, 0.3, -1.0); c.enableDamping = true; c.dampingFactor = 0.08; c.enablePan = false;
+    c.minDistance = 8; c.maxDistance = 26; c.minPolarAngle = 0.05; c.maxPolarAngle = 1.15;
+    // Linke Maustaste gehört den Figuren – Kamera: rechte Maustaste drehen, Rad zoomen
+    c.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    c.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
     this._applyAzimuthLimits();
 
     window.addEventListener('resize', () => this.resize());
@@ -142,7 +145,7 @@ export class Table3D {
     const W = this.container.clientWidth, H = this.container.clientHeight;
     this.renderer.setSize(W, H); this.camera.aspect = W / H;
     // Auf schmalen Bildschirmen weiter weg
-    this.camera.fov = W / H < 0.8 ? 62 : W / H < 1.2 ? 52 : 46;
+    this.camera.fov = W / H < 0.8 ? 66 : W / H < 1.15 ? 54 : 48;
     this.camera.updateProjectionMatrix();
   }
 
@@ -184,11 +187,11 @@ export class Table3D {
   _buildTable() {
     const tex = texFrom(woodCanvas(2048, 1024, '#5a361f', '#2a160b', { seed: 3, rings: 140, waviness: 26 }));
     const mat = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.4, envMapIntensity: 0.4 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 14), mat);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 12.6), mat);
     top.position.y = -0.3; top.receiveShadow = true; this.scene.add(top);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(22.3, 0.25, 14.3), new THREE.MeshStandardMaterial({ color: 0x2d1a0e, roughness: 0.6 }));
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(22.3, 0.25, 12.9), new THREE.MeshStandardMaterial({ color: 0x2d1a0e, roughness: 0.6 }));
     edge.position.y = -0.62; this.scene.add(edge);
-    for (const [x, z] of [[-10, -6], [10, -6], [-10, 6], [10, 6]]) {
+    for (const [x, z] of [[-10, -5.4], [10, -5.4], [-10, 5.4], [10, 5.4]]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 7, 16), new THREE.MeshStandardMaterial({ color: 0x2d1a0e }));
       leg.position.set(x, -4.1, z); this.scene.add(leg);
     }
@@ -231,10 +234,10 @@ export class Table3D {
     }
     this.layers = { last: [], sel: null, check: null, marks: new Map(), hover: null };
     this.dots = [];
-    const dg = new THREE.CircleGeometry(0.15, 24), rg = new THREE.RingGeometry(0.38, 0.47, 32);
+    const dg = new THREE.CircleGeometry(0.19, 24), rg = new THREE.RingGeometry(0.36, 0.48, 32);
     for (let i = 0; i < 28; i++) {
-      const d = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ color: 0x1d3b1f, transparent: true, opacity: 0.45, depthWrite: false }));
-      const ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x1d3b1f, transparent: true, opacity: 0.45, depthWrite: false }));
+      const d = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ color: 0x1f6b2c, transparent: true, opacity: 0.6, depthWrite: false }));
+      const ring = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x1f6b2c, transparent: true, opacity: 0.6, depthWrite: false }));
       for (const x of [d, ring]) { x.rotation.x = -Math.PI / 2; x.visible = false; x.renderOrder = 2; this.scene.add(x); }
       this.dots.push({ d, ring });
     }
@@ -284,7 +287,7 @@ export class Table3D {
     if (t === 'q') { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; add(this.geos.ball, Math.cos(a) * 0.25, 1.0, Math.sin(a) * 0.25); } add(this.geos.ball, 0, 1.0, 0).scale.setScalar(1.6); }
     if (t === 'k') { add(this.geos.crossV, 0, 1.2, 0); add(this.geos.crossH, 0, 1.22, 0); }
     if (t === 'b') add(this.geos.ball, 0, 0.97, 0);
-    if (t === 'n') { const h = add(this.geos.knightHead, 0, 0.25, 0); h.rotation.y = color === 'w' ? Math.PI / 2 : -Math.PI / 2; }
+    if (t === 'n') { const h = add(this.geos.knightHead, 0, 0.25, 0); h.rotation.y = color === 'w' ? Math.PI * 0.32 : -Math.PI * 0.68; }
     const felt = new THREE.Mesh(this.geos.felt, this.mats.felt); felt.rotation.x = Math.PI / 2; felt.position.y = 0.001; g.add(felt);
     g.userData = { piece: p, color, type: t };
     return g;
@@ -444,15 +447,15 @@ export class Table3D {
     this.frogHands = [];
     for (const sx of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 2.2, 8, 16), skin);
-      arm.position.set(sx * 2.25, 1.1, 1.6); arm.rotation.x = 2.04; arm.rotation.z = -sx * 0.15; f.add(arm);
-      const hand = new THREE.Group(); hand.position.set(sx * 2.4, 0.2, 3.1); f.add(hand);
+      arm.position.set(sx * 2.3, 1.0, 1.0); arm.rotation.x = 2.1; arm.rotation.z = -sx * 0.15; f.add(arm);
+      const hand = new THREE.Group(); hand.position.set(sx * 2.5, -0.25, 2.1); f.add(hand);
       const palm = new THREE.Mesh(S(0.45), skin); palm.scale.set(1.2, 0.4, 1); hand.add(palm);
       for (let i = -1; i <= 1; i++) { const fi = new THREE.Mesh(S(0.17), belly); fi.position.set(i * 0.33, 0, 0.5); fi.scale.set(1, 0.7, 1); hand.add(fi); }
       this.frogHands.push(hand);
     }
     for (const m of f.children) m.castShadow = true;
     f.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    f.position.set(0, 0.0, -9.0);
+    f.position.set(0, 0.4, -7.4);
     f.scale.setScalar(0.85);
     this.rig.add(f);
   }
@@ -469,7 +472,7 @@ export class Table3D {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 2.2, 8, 16), this.humanMat); arm.position.set(sx * 1.9, 1.6, 1.4); arm.rotation.x = 1.0; h.add(arm);
     }
     h.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    h.position.set(0, 0, -8.8); h.visible = false;
+    h.position.set(0, 0, -7.6); h.visible = false;
     this.rig.add(h);
   }
 
@@ -497,8 +500,8 @@ export class Table3D {
   setView(view, instant = false) {
     this.view = view;
     const s = this.orientation === 'w' ? 1 : -1;
-    const to = view === 'top' ? new THREE.Vector3(0, 19, 0.6 * s) : view === 'low' ? new THREE.Vector3(0, 6.2, 12.5 * s) : new THREE.Vector3(0, 9.5, 13.5 * s);
-    const tgt = view === 'top' ? new THREE.Vector3(0, 0, 0) : view === 'low' ? new THREE.Vector3(0, 1.5, -1.5 * s) : new THREE.Vector3(0, 1.2, -1.2 * s);
+    const to = view === 'top' ? new THREE.Vector3(0, 18, 0.9 * s) : view === 'low' ? new THREE.Vector3(0, 8.5, 12.5 * s) : new THREE.Vector3(0, 13.5, 9.5 * s);
+    const tgt = view === 'top' ? new THREE.Vector3(0, 0, 0.3 * s) : view === 'low' ? new THREE.Vector3(0, 1.2, -1.2 * s) : new THREE.Vector3(0, 0.3, -1.0 * s);
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(tgt); this.controls.update(); return; }
     const from = this.camera.position.clone(), ft = this.controls.target.clone();
     this._tween(700, (k) => { const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; this.camera.position.lerpVectors(from, to, e); this.controls.target.lerpVectors(ft, tgt, e); });
@@ -523,19 +526,20 @@ export class Table3D {
       const cnt = { p: 0, n: 0, b: 0, r: 0, q: 0 };
       for (const p of board) if (p && (p === p.toUpperCase()) === (col === 'w') && cnt[p.toLowerCase()] !== undefined) cnt[p.toLowerCase()]++;
       for (const t of ['q', 'r', 'b', 'n', 'p']) for (let i = cnt[t]; i < full[t]; i++) {
-        const g = this.makePiece(col === 'w' ? t.toUpperCase() : t); g.scale.setScalar(0.55); this.scene.add(g); this.captured[col].push(g);
+        const g = this.makePiece(col === 'w' ? t.toUpperCase() : t); g.scale.setScalar(0.5); this.scene.add(g); this.captured[col].push(g);
       }
     }
     this._layoutCaptured();
   }
   _layoutCaptured() {
     for (const col of ['w', 'b']) {
-      // Geschlagene Figuren liegen vor dem Spieler, der sie geschlagen hat
+      // Geschlagene Figuren liegen in einer Reihe vor dem Spieler, der sie geschlagen hat
       const taker = col === 'w' ? 'b' : 'w';
       const zs = taker === 'w' ? 1 : -1;
+      const n = this.captured[col].length, gap = Math.min(0.5, 8.4 / Math.max(1, n));
       this.captured[col].forEach((g, i) => {
-        const x = (-3.9 + (i % 8) * 0.55) * zs;
-        g.position.set(x, 0, zs * (5.25 + Math.floor(i / 8) * 0.55));
+        g.scale.setScalar(0.5);
+        g.position.set((-4.1 + i * gap) * zs, 0, zs * 5.15);
       });
     }
   }
@@ -556,7 +560,7 @@ export class Table3D {
           setTimeout(() => {
             this._layoutCaptured();
             const to = cg.position.clone(); cg.position.copy(from);
-            this._tween(380, (k) => { cg.position.lerpVectors(from, to, k); cg.position.y = Math.sin(k * Math.PI) * 1.6; cg.scale.setScalar(1 - 0.45 * k); });
+            this._tween(380, (k) => { cg.position.lerpVectors(from, to, k); cg.position.y = Math.sin(k * Math.PI) * 1.6; cg.scale.setScalar(1 - 0.5 * k); });
           }, ms * 0.7);
         }
       }
@@ -590,7 +594,7 @@ export class Table3D {
       const o = this.overlays[s]; let col = null, op = 0;
       if (L.last.includes(s)) { col = 0xf4d35e; op = 0.38; }
       if (L.marks.has(s)) { const m = L.marks.get(s); col = m.color; op = m.opacity ?? 0.5; }
-      if (L.hover === s) { col = 0xffffff; op = 0.18; }
+      if (L.hover === s) { col = 0xfff3c4; op = 0.35; }
       if (L.sel === s) { col = 0x6cc36b; op = 0.55; }
       if (L.check === s) { col = 0xff2a1a; op = 0.6; }
       o.material.opacity = op; if (col !== null) o.material.color.set(col);
@@ -598,7 +602,13 @@ export class Table3D {
   }
   setLastMove(from, to) { this.layers.last = from === undefined || from === null ? [] : [from, to]; this._refreshOverlays(); }
   setCheck(sq) { this.layers.check = sq; this._refreshOverlays(); }
-  setSelected(sq) { this.layers.sel = sq; this._refreshOverlays(); }
+  setSelected(sq) {
+    if (this.lifted && this.lifted !== this.pieces.get(sq) && !this.drag) this.lifted.position.y = BOARD_Y;
+    this.lifted = null;
+    this.layers.sel = sq; this._refreshOverlays();
+    const g = sq !== null && sq !== undefined ? this.pieces.get(sq) : null;
+    if (g) { this.lifted = g; g.position.y = BOARD_Y + 0.18; }
+  }
   setMarks(list = []) { this.layers.marks = new Map(list.map((m) => [m.sq, m])); this._refreshOverlays(); }
   showTargets(targets = [], board = null) {
     this.dots.forEach(({ d, ring }) => { d.visible = false; ring.visible = false; });
@@ -682,13 +692,15 @@ export class Table3D {
       if (this.drag.moving && this.drag.group) {
         this._ndc(e);
         const p = new THREE.Vector3();
-        const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(BOARD_Y + 0.6));
-        if (this.raycaster.ray.intersectPlane(pl, p)) { this.drag.group.position.set(p.x, BOARD_Y + 0.6, p.z); }
+        const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(BOARD_Y + 0.35));
+        if (this.raycaster.ray.intersectPlane(pl, p)) { this.drag.group.position.set(p.x, BOARD_Y + 0.35, p.z + 0.15); }
         const sq = this._squareAt(e); if (sq !== this.layers.hover) { this.layers.hover = sq; this._refreshOverlays(); }
       }
       return;
     }
     if (e.target !== this.renderer.domElement) return;
+    if (this.layers.sel !== null && this.layers.sel !== undefined) { const hs = this._squareAt(e); if (hs !== this.layers.hover) { this.layers.hover = hs; this._refreshOverlays(); } }
+    else if (this.layers.hover !== null) { this.layers.hover = null; this._refreshOverlays(); }
     // Hover-Cursor
     this._ndc(e);
     const hv = [];
@@ -705,7 +717,7 @@ export class Table3D {
     this.layers.hover = null; this._refreshOverlays();
     if (d.moving) {
       const to = this._squareAt(e);
-      if (d.group) d.group.position.set(sqX(d.sq), BOARD_Y, sqZ(d.sq));
+      if (d.group) d.group.position.set(sqX(d.sq), this.layers.sel === d.sq ? BOARD_Y + 0.18 : BOARD_Y, sqZ(d.sq));
       if (to !== null && to !== d.sq) this.cb.onDrop && this.cb.onDrop(d.sq, to);
       else this.cb.onDragCancel && this.cb.onDragCancel(d.sq);
     }
@@ -719,6 +731,16 @@ export class Table3D {
     v.project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return { x: (v.x + 1) / 2 * r.width, y: (1 - v.y) / 2 * r.height, visible: v.z < 1 };
+  }
+  boardScreenRect() {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const [x, z] of [[-4.65, -4.65], [4.65, -4.65], [-4.65, 4.65], [4.65, 4.65]]) {
+      const v = new THREE.Vector3(x, BOARD_Y, z).project(this.camera);
+      const sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top;
+      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    }
+    return { x0, y0, x1, y1, W: r.width, H: r.height, left: r.left, top: r.top };
   }
   frogTalk(ms = 1800) { this.frogState.talkUntil = performance.now() + ms; }
   frogMood(mood) { this.frogState.mood = mood; if (mood === 'happy') this.frogState.hop = performance.now(); }
@@ -761,7 +783,7 @@ export class Table3D {
       this.frogHead.rotation.x += ((sad ? 0.25 : Math.sin(t * 0.7) * 0.03) - this.frogHead.rotation.x) * 0.1;
       this.frogHead.rotation.z = Math.sin(t * 0.5) * 0.03 + (talking ? Math.sin(t * 6) * 0.03 : 0);
       const hopK = st.hop ? (now - st.hop) / 900 : 2;
-      this.frog.position.y = hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0;
+      this.frog.position.y = 0.4 + (hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0);
     }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
