@@ -217,8 +217,8 @@ export class Table3D {
     // Glühwürmchen
     this.fireflies = new THREE.Group();
     for (let i = 0; i < 28; i++) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.07 + r() * 0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe4ff8a, transparent: true, opacity: 0.9 }));
-      f.position.set(r() * 30 - 15, 1 + r() * 9, -6 - r() * 16); f.userData = { ph: r() * 6.28, sp: 0.4 + r() * 0.8, base: f.position.clone() };
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.09 + r() * 0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xe4ff8a, transparent: true, opacity: 0.9 }));
+      f.position.set(r() * 26 - 13, 1.5 + r() * 5, -5.5 - r() * 9); f.userData = { ph: r() * 6.28, sp: 0.4 + r() * 0.8, base: f.position.clone() };
       this.fireflies.add(f);
     }
     this.scene.add(this.fireflies);
@@ -226,8 +226,8 @@ export class Table3D {
     this.lanterns = new THREE.Group();
     for (const x of [-9, 9]) {
       const l = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 16), new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff8c1a, emissiveIntensity: 1.4, roughness: 0.8 }));
-      l.scale.set(1, 1.25, 1); l.position.set(x, 9, -7);
-      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 10), new THREE.MeshBasicMaterial({ color: 0x111111 })); s.position.set(x, 15, -7);
+      l.scale.set(1, 1.25, 1); l.position.set(x * 0.85, 5.2, -6.5);
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 10), new THREE.MeshBasicMaterial({ color: 0x111111 })); s.position.set(x * 0.85, 11.3, -6.5);
       this.lanterns.add(l, s);
     }
     this.scene.add(this.lanterns);
