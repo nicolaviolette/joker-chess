@@ -1,5 +1,6 @@
 // Japanischer Tempel: Shoji-Wände, Lacksäulen, Laternen, Tatami, Kirschblüten
 import * as THREE from 'three';
+import { JapanDecor } from './japan.js';
 
 function canvasTex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -100,18 +101,31 @@ export class TempleDecor {
     for (let i = 0; i < N; i++) this.petalData.push(this._newPetal(true));
     root.add(this.petals);
     this.dummy = new THREE.Object3D();
+    this.japan = new JapanDecor(root, (n) => this.onPoke && this.onPoke(n));
+    this.clickables = this.japan.clickables;
+    this.lanterns.forEach((l, i) => { l.g.traverse((o) => { o.userData.decor = 'lantern'; }); l.g.userData.idx = i; this.clickables.push(l.g); });
   }
+  poke(name) {
+    if (name === 'lantern') this.lanternPoke = performance.now();
+    this.japan.poke(name);
+  }
+  sakuraStorm() { this.storm = performance.now(); }
+  setDarumaEyes(n) { this.japan.setDarumaEyes(n); }
   _newPetal(anyY) {
     return { x: Math.random() * 30 - 15, y: anyY ? Math.random() * 16 : 15 + Math.random() * 3, z: -12 + Math.random() * 16, vy: 0.35 + Math.random() * 0.4, ph: Math.random() * 6.28, rs: 0.6 + Math.random() * 1.4, s: 0.9 + Math.random() * 1.2 };
   }
   setVisible(v) { this.root.visible = v; }
   update(t, dt) {
     if (!this.root.visible) return;
-    for (const l of this.lanterns) { l.g.rotation.z = Math.sin(t * 0.6 + l.ph) * 0.03; l.light.intensity = 6 + Math.sin(t * 9 + l.ph) * 0.4 + Math.sin(t * 3.7) * 0.3; }
+    const lk = this.lanternPoke ? (performance.now() - this.lanternPoke) / 1000 : 99;
+    for (const l of this.lanterns) { l.g.rotation.z = Math.sin(t * 0.6 + l.ph) * 0.03 + (lk < 4 ? Math.sin(lk * 3.2 + l.ph) * 0.22 * Math.exp(-lk * 0.8) : 0); l.light.intensity = 6 + Math.sin(t * 9 + l.ph) * 0.4 + Math.sin(t * 3.7) * 0.3; }
     this.mainLantern.rotation.z = Math.sin(t * 0.45) * 0.02; this.mainLantern.position.x = Math.sin(t * 0.45) * 0.07;
+    const sk = this.storm ? (performance.now() - this.storm) / 1000 : 99;
+    const boost = sk < 6 ? 1 + 5 * Math.sin(Math.min(1, sk / 6) * Math.PI) : 1;
     for (let i = 0; i < this.N; i++) {
       const p = this.petalData[i];
-      p.y -= p.vy * dt; p.x += Math.sin(t * 0.8 + p.ph) * 0.006 + 0.004;
+      p.y -= p.vy * dt * boost; p.x += (Math.sin(t * 0.8 + p.ph) * 0.006 + 0.004) * boost * (boost > 1 ? 4 : 1);
+      if (p.x > 16) p.x = -16;
       if (p.y < -0.2) Object.assign(p, this._newPetal(false));
       this.dummy.position.set(p.x + Math.sin(t * 1.3 + p.ph) * 0.4, p.y, p.z + Math.cos(t * 1.1 + p.ph) * 0.3);
       this.dummy.rotation.set(t * p.rs + p.ph, t * p.rs * 0.7, Math.sin(t + p.ph));
@@ -119,5 +133,6 @@ export class TempleDecor {
       this.dummy.updateMatrix(); this.petals.setMatrixAt(i, this.dummy.matrix);
     }
     this.petals.instanceMatrix.needsUpdate = true;
+    this.japan.update(t);
   }
 }

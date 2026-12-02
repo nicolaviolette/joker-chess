@@ -151,6 +151,7 @@ export class Table3D {
     this._buildHelpButton();
     this.atmos = new Atmosphere(scene, { lampParts: this.lampParts, spot: this.spot, win: this.win });
     this.temple = new TempleDecor(scene);
+    this.temple.onPoke = (n) => this.cb.onDecor && this.cb.onDecor(n);
     this.composer = null; // Bloom bewusst aus: Lesbarkeit des Bretts geht vor
     this._buildFrog();
     this._buildHuman();
@@ -816,6 +817,15 @@ export class Table3D {
       const color = side === 'R' ? this.orientation : (this.orientation === 'w' ? 'b' : 'w');
       this.cb.onClock && this.cb.onClock(color); return;
     }
+    if (this.temple.root.visible) {
+      const dh = this.raycaster.intersectObjects(this.temple.clickables, true);
+      if (dh.length) {
+        const name = dh[0].object.userData.decor;
+        const boardHit = this._squareAt(e);
+        // Deko nur, wenn nicht gerade aufs Brett gezielt wird
+        if (name && (boardHit === null || dh[0].distance < this.camera.position.distanceTo(new THREE.Vector3(0, BOARD_Y, 0)) - 6)) { this.temple.poke(name); return; }
+      }
+    }
     const sq = this._pieceHitSquare(e) ?? this._squareAt(e);
     if (sq === null) return;
     const canPick = this.cb.canPick ? this.cb.canPick(sq) : false;
@@ -847,7 +857,7 @@ export class Table3D {
     if (this.clockGroup.visible) hv.push(this.clockButtons.L, this.clockButtons.R);
     if (this.helpGroup.visible) hv.push(this.helpGroup);
     const hits = this.raycaster.intersectObjects(hv, true).filter((h) => { let o = h.object; while (o) { if (!o.visible) return false; o = o.parent; } return true; });
-    let pointer = hits.length > 0;
+    let pointer = hits.length > 0 || (this.temple.root.visible && this.raycaster.intersectObjects(this.temple.clickables, true).length > 0 && this._squareAt(e) === null);
     if (!pointer) { const sq = this._pieceHitSquare(e); pointer = sq !== null && this.cb.canPick && this.cb.canPick(sq); }
     this.renderer.domElement.style.cursor = pointer ? 'pointer' : 'default';
   }

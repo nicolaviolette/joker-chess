@@ -37,7 +37,7 @@ async function boot() {
   scene = new Table3D($('#stage'), {
     canPick: (sq) => !!(S.input && S.input.canPick && S.input.canPick(sq)),
     onSquareDown, onDrop: (f, t) => { if (!tryUserMove(f, t)) { deselect(); } }, onDragCancel: (sq) => select(sq),
-    onClock: (color) => onClockClick(color), onHelp: () => onHelp(), onFrame: positionBubble,
+    onClock: (color) => onClockClick(color), onHelp: () => onHelp(), onFrame: positionBubble, onDecor: (n) => onDecor(n),
   });
   scene.resize();
   new ResizeObserver(() => scene.resize()).observe($('#stage'));
@@ -45,6 +45,7 @@ async function boot() {
   Object.assign(ctx, { scene, engPlay, engCoach });
   engCoach.ready.then((k) => { $('#engineChip').textContent = k === 'stockfish' ? 'Stockfish 10 bereit' : 'Mini-Engine (offline)'; $('#engineChip').classList.add('ok'); });
   applyTheme(new URLSearchParams(location.search).get('theme') || store.get('theme2', DEFAULT_THEME), false);
+  scene.temple.setDarumaEyes(store.get('darumaEyes', 1));
   showPos(S.game);
   scene.setOpponent('frog');
   scene.setClock({ w: 0, b: 0, active: null, enabled: false });
@@ -597,7 +598,7 @@ function endGame(result, reason) {
   updateClockView(); updateHelpView();
   const myScore = S.mode === 'local' ? null : result === '1/2-1/2' ? 0.5 : (result === '1-0') === (S.me === 'w') ? 1 : 0;
   let title = result === '1/2-1/2' ? 'Remis' : S.mode === 'local' ? (result === '1-0' ? 'Weiß gewinnt' : 'Schwarz gewinnt') : myScore === 1 ? 'Sieg!' : 'Niederlage';
-  if (myScore === 1) { sound('win'); scene.frogMood('sad'); if (S.mode === 'frog') say('Quaaak… gut gespielt. Ich will Revanche!'); }
+  if (myScore === 1) { sound('win'); scene.frogMood('sad'); if (S.mode === 'frog') say('Quaaak… gut gespielt. Ich will Revanche!'); if (S.mode === 'frog' && store.get('darumaEyes', 1) < 2) { store.set('darumaEyes', 2); scene.temple.setDarumaEyes(2); setTimeout(() => say('Ein Versprechen ist ein Versprechen: Ich male dem Daruma sein zweites Auge. 👁', { ms: 5000 }), 2500); } }
   else if (myScore === 0) { scene.frogMood('cheer'); if (S.mode === 'frog') say('Quak quak! Schau dir die Analyse an – da steckt dein nächster Elo-Sprung drin.'); }
   // Speichern
   let eloInfo = '';
@@ -962,6 +963,7 @@ function bindUi() {
       }
       return;
     }
+    onSecretKey(e.key);
     if (k === 'h') onHelp();
     else if (k === 'i') showImbalances();
     else if (k === 'v') cycleView();
@@ -975,6 +977,35 @@ function bindUi() {
   $('#soundBtn').classList.toggle('off', !isSoundOn());
   $('#panelToggle').onclick = () => document.body.classList.toggle('panel-open');
 }
+// ======================= Japan-Easter-Eggs =======================
+const DECOR_LINES = {
+  neko: ['Maneki-neko winkt dir Glück herbei! Die erhobene Pfote lockt Gäste – und Siege.', 'Die Glückskatze hält einen Koban – eine alte Goldmünze. Gold wert ist auch ein Mehrbauer im Endspiel.', 'Miau! Sie winkt mit links – das lockt Freunde an. Perfekt für den Online-Modus.'],
+  daruma: () => (store.get('darumaEyes', 1) >= 2 ? 'Der Daruma hat beide Augen – dein Wunsch ist erfüllt! Nächster Wunsch: 1500 Elo?' : 'Daruma: 七転び八起き – „siebenmal fallen, achtmal aufstehen“. Ein Auge ist gemalt. Gewinne gegen mich – dann male ich das zweite!'),
+  bonsai: ['Bonsai: jeden Tag ein kleiner Schnitt – genau wie dein Training. Geduld schlägt Talent.', 'Dieser Kiefer-Bonsai ist älter als ich. Na gut – fast.'],
+  crane: ['Tausend Papierkraniche erfüllen einen Wunsch. Tausend gelöste Taktik-Aufgaben auch!', 'Origami lehrt Präzision: Ein falscher Knick – und der Kranich ist ein Frosch.'],
+  fan: ['Ein Sensu-Fächer – im Kabuki-Theater zeigt er mal ein Schwert, mal den Mond. Eine Figur, viele Rollen – wie die Dame.'],
+  senbazuru: ['Senbazuru – tausend Kraniche an Schnüren. Hier hängen erst sechzehn. Du hast noch Arbeit vor dir!'],
+  furin: ['Rin… Das Fūrin-Windspiel bringt im Sommer Kühle. Kühler Kopf, guter Zug.'],
+  byobu: ['Ein goldener Byōbu mit dem Fuji. Der Berg bewegt sich nie – wie ein Bauer, der eine gute Struktur hält.', 'Die große Welle im Vordergrund ist eine Verbeugung vor Hokusai.'],
+  lantern: ['Die Chōchin-Laternen tragen das Zeichen 灯 – „Licht“. Möge es deine Varianten erhellen.'],
+};
+const DECOR_SOUND = { neko: 'coin', daruma: 'wood', bonsai: 'paper', crane: 'paper', fan: 'paper', senbazuru: 'chime', furin: 'chime', byobu: 'bell', lantern: 'paper' };
+function onDecor(n) {
+  const l = DECOR_LINES[n]; if (!l) return;
+  const text = typeof l === 'function' ? l() : l[Math.floor(Math.random() * l.length)];
+  sound(DECOR_SOUND[n] || 'paper'); say(text, { ms: 5000, log: false, mood: n === 'neko' ? 'happy' : undefined });
+  const found = new Set(store.get('eggs', [])); found.add(n); store.set('eggs', [...found]);
+  if (found.size === Object.keys(DECOR_LINES).length && !store.get('eggsDone', false)) { store.set('eggsDone', true); setTimeout(() => { say('Du hast alle Tempel-Geheimnisse gefunden! Tipp: Schreib mal „sakura“ auf der Tastatur …', { ms: 7000 }); scene.temple.sakuraStorm(); sound('win'); }, 2500); }
+}
+let secretBuf = '';
+function onSecretKey(k) {
+  if (k.length !== 1) return;
+  secretBuf = (secretBuf + k.toLowerCase()).slice(-12);
+  if (secretBuf.endsWith('sakura')) { scene.temple.sakuraStorm(); say('🌸 Hanami! Kirschblütensturm!', { ms: 3500, log: false, mood: 'cheer' }); sound('chime'); secretBuf = ''; }
+  else if (secretBuf.endsWith('quak')) { scene.frogMood('cheer'); sound('ribbit'); say('QUAK! Du kennst das Passwort der Frösche.', { ms: 3000, log: false }); secretBuf = ''; }
+  else if (secretBuf.endsWith('banzai')) { scene.frogMood('cheer'); scene.temple.sakuraStorm(); sound('gong'); say('Banzai! Zehntausend Jahre – für deine Elo!', { ms: 3500, log: false }); secretBuf = ''; }
+}
+
 // ======================= Design =======================
 const CSS_KEYS = [...new Set(THEMES.flatMap((t) => Object.keys(t.css)))];
 function applyTheme(id, save = true) {

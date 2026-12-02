@@ -43,6 +43,10 @@ export function sound(kind) {
     case 'help': tone(t, 523, 0.12, 'triangle', 0.12); tone(t + 0.09, 784, 0.18, 'triangle', 0.12); break;
     case 'bell': // Messing-Tischglocke: „Ding!“
       [[2093, 0.11, 1.6], [3136, 0.05, 1.1], [4700, 0.03, 0.6], [6280, 0.015, 0.4]].forEach(([f, g, d]) => tone(t, f, d, 'sine', g)); break;
+    case 'coin': [[2637, 0.08, 0.25], [3520, 0.07, 0.5]].forEach(([f, g, d], i) => tone(t + i * 0.07, f, d, 'square', g * 0.4)); tone(t + 0.07, 5274, 0.4, 'sine', 0.04); break;
+    case 'chime': { const f0 = 2600 + Math.random() * 400; [1, 1.5, 2.1, 2.9].forEach((m, k) => tone(t + k * 0.09, f0 * m, 1.8, 'sine', 0.035)); break; }
+    case 'wood': knock(t, 260, 0.05, 0.6); knock(t + 0.18, 300, 0.04, 0.4); knock(t + 0.32, 340, 0.03, 0.25); break;
+    case 'paper': knock(t, 900, 0.05, 0.25); break;
     case 'gong': // Tempelglocke: tiefer Grundton mit unharmonischen Obertönen, langes Ausklingen
       [[196, 0.14, 4.5], [392.5, 0.06, 3.5], [541, 0.07, 3.0], [1059, 0.035, 2.2], [1610, 0.02, 1.4], [2430, 0.012, 0.9]].forEach(([f, g, d]) => tone(t, f, d, 'sine', g));
       knock(t, 300, 0.05, 0.25); break;
