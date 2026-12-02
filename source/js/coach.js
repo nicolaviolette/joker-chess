@@ -269,9 +269,9 @@ export function imbalanceReport(c, me = 'w') {
 
 // ---------- Zug-Bewertung ----------
 export function classify(lossPct) {
-  if (lossPct >= 15) return { cls: 'blunder', sym: '??', label: 'Patzer' };
+  if (lossPct >= 16) return { cls: 'blunder', sym: '??', label: 'Patzer' };
   if (lossPct >= 9) return { cls: 'mistake', sym: '?', label: 'Fehler' };
-  if (lossPct >= 4.5) return { cls: 'inacc', sym: '?!', label: 'Ungenau' };
+  if (lossPct >= 5) return { cls: 'inacc', sym: '?!', label: 'Ungenau' };
   return null;
 }
 // Verlust in Gewinnchance (Prozentpunkte) aus Sicht des Ziehenden

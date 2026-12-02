@@ -449,7 +449,7 @@ function queueEval(ply) {
   const c = new Chess(fen);
   if (c.isCheckmate()) { S.evals[ply] = { cp: c.turn === 'w' ? -10000 : 10000, best: null, pv: [] }; onEval(ply); return; }
   if (c.isStalemate() || c.isInsufficient()) { S.evals[ply] = { cp: 0, best: null, pv: [] }; onEval(ply); return; }
-  engCoach.analyze(fen, { depth: 14, movetime: 900, multipv: 1 }).then((res) => {
+  engCoach.analyze(fen, { depth: 16, movetime: 1200, multipv: 1 }).then((res) => {
     if (gid !== S.gameId) return;
     const l = res.lines[0]; if (!l) return;
     S.evals[ply] = { cp: scoreToWhiteCp(l.score, c.turn), best: l.move, pv: l.pv, depth: l.depth };
@@ -457,11 +457,19 @@ function queueEval(ply) {
   });
 }
 function onEval(ply) { if (S.mode === 'review') return; tryJudge(ply); tryJudge(ply + 1); renderEvalChip(); }
+// Verlust eines Zugs – robust gegen das Rauschen flacher Browser-Analysen
+function plyLoss(i) {
+  const m = S.game.historyMoves[i - 1], b = S.evals[i - 1], a = S.evals[i];
+  if (!m || !b || !a) return 0;
+  if (b.best && b.best === m.uci) return 0;                                   // Engine-Zug ist nie ein Fehler
+  if (i <= 24 && bookMoves(S.fens[i - 1]).some((x) => x.uci === m.uci)) return 0; // Theorie ist nie ein Fehler
+  return Math.max(0, moveLoss(b.cp, a.cp, m.color) - 3);                      // Rausch-Toleranz
+}
 function tryJudge(i) {
   if (i < 1 || S.judged[i] || !S.evals[i - 1] || !S.evals[i]) return;
   const m = S.game.historyMoves[i - 1]; if (!m) return;
   S.judged[i] = true;
-  const loss = moveLoss(S.evals[i - 1].cp, S.evals[i].cp, m.color);
+  const loss = plyLoss(i);
   S.cls[i] = { loss, c: classify(loss) };
   renderMoveList();
   if (S.mode === 'frog' && S.players[m.color].kind === 'me' && S.coach > 0) commentMyMove(i, m, loss);
@@ -713,7 +721,7 @@ async function startAnalysis() {
       if (c.isCheckmate()) S.evals[i] = { cp: c.turn === 'w' ? -10000 : 10000, best: null, pv: [] };
       else if (c.isStalemate() || c.isInsufficient()) S.evals[i] = { cp: 0, best: null, pv: [] };
       else {
-        const res = await engCoach.analyze(S.fens[i], { depth: 13, movetime: 700, multipv: 1 });
+        const res = await engCoach.analyze(S.fens[i], { depth: 14, movetime: 1000, multipv: 1 });
         const l = res.lines[0];
         S.evals[i] = l ? { cp: scoreToWhiteCp(l.score, c.turn), best: l.move, pv: l.pv } : { cp: S.evals[i - 1] ? S.evals[i - 1].cp : 0, best: null, pv: [] };
       }
@@ -721,7 +729,7 @@ async function startAnalysis() {
     const bar = $('#anaBar'); if (bar) bar.style.width = ((i + 1) / (n + 1) * 100) + '%';
   }
   if (gid !== S.gameId) return;
-  for (let i = 1; i <= n; i++) { const m = S.game.historyMoves[i - 1]; const loss = moveLoss(S.evals[i - 1].cp, S.evals[i].cp, m.color); S.cls[i] = { loss, c: classify(loss) }; }
+  for (let i = 1; i <= n; i++) { const loss = plyLoss(i); S.cls[i] = { loss, c: classify(loss) }; }
   renderReport();
   reviewGo(n);
 }

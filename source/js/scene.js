@@ -448,15 +448,15 @@ export class Table3D {
     for (const sx of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 2.2, 8, 16), skin);
       arm.position.set(sx * 2.3, 1.0, 1.0); arm.rotation.x = 2.1; arm.rotation.z = -sx * 0.15; f.add(arm);
-      const hand = new THREE.Group(); hand.position.set(sx * 2.5, -0.25, 2.1); f.add(hand);
+      const hand = new THREE.Group(); hand.position.set(sx * 2.5, -0.05, 2.4); f.add(hand);
       const palm = new THREE.Mesh(S(0.45), skin); palm.scale.set(1.2, 0.4, 1); hand.add(palm);
       for (let i = -1; i <= 1; i++) { const fi = new THREE.Mesh(S(0.17), belly); fi.position.set(i * 0.33, 0, 0.5); fi.scale.set(1, 0.7, 1); hand.add(fi); }
       this.frogHands.push(hand);
     }
     for (const m of f.children) m.castShadow = true;
     f.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    f.position.set(0, 0.4, -7.4);
-    f.scale.setScalar(0.85);
+    f.position.set(0, 0.15, -7.3);
+    f.scale.setScalar(0.7);
     this.rig.add(f);
   }
 
@@ -783,7 +783,7 @@ export class Table3D {
       this.frogHead.rotation.x += ((sad ? 0.25 : Math.sin(t * 0.7) * 0.03) - this.frogHead.rotation.x) * 0.1;
       this.frogHead.rotation.z = Math.sin(t * 0.5) * 0.03 + (talking ? Math.sin(t * 6) * 0.03 : 0);
       const hopK = st.hop ? (now - st.hop) / 900 : 2;
-      this.frog.position.y = 0.4 + (hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0);
+      this.frog.position.y = 0.15 + (hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0);
     }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

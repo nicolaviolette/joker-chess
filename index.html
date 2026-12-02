@@ -1563,9 +1563,9 @@ function imbalanceReport(c, me = 'w') {
 
 // ---------- Zug-Bewertung ----------
 function classify(lossPct) {
-  if (lossPct >= 15) return { cls: 'blunder', sym: '??', label: 'Patzer' };
+  if (lossPct >= 16) return { cls: 'blunder', sym: '??', label: 'Patzer' };
   if (lossPct >= 9) return { cls: 'mistake', sym: '?', label: 'Fehler' };
-  if (lossPct >= 4.5) return { cls: 'inacc', sym: '?!', label: 'Ungenau' };
+  if (lossPct >= 5) return { cls: 'inacc', sym: '?!', label: 'Ungenau' };
   return null;
 }
 // Verlust in Gewinnchance (Prozentpunkte) aus Sicht des Ziehenden
@@ -2294,15 +2294,15 @@ class Table3D {
     for (const sx of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 2.2, 8, 16), skin);
       arm.position.set(sx * 2.3, 1.0, 1.0); arm.rotation.x = 2.1; arm.rotation.z = -sx * 0.15; f.add(arm);
-      const hand = new THREE.Group(); hand.position.set(sx * 2.5, -0.25, 2.1); f.add(hand);
+      const hand = new THREE.Group(); hand.position.set(sx * 2.5, -0.05, 2.4); f.add(hand);
       const palm = new THREE.Mesh(S(0.45), skin); palm.scale.set(1.2, 0.4, 1); hand.add(palm);
       for (let i = -1; i <= 1; i++) { const fi = new THREE.Mesh(S(0.17), belly); fi.position.set(i * 0.33, 0, 0.5); fi.scale.set(1, 0.7, 1); hand.add(fi); }
       this.frogHands.push(hand);
     }
     for (const m of f.children) m.castShadow = true;
     f.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    f.position.set(0, 0.4, -7.4);
-    f.scale.setScalar(0.85);
+    f.position.set(0, 0.15, -7.3);
+    f.scale.setScalar(0.7);
     this.rig.add(f);
   }
 
@@ -2629,7 +2629,7 @@ class Table3D {
       this.frogHead.rotation.x += ((sad ? 0.25 : Math.sin(t * 0.7) * 0.03) - this.frogHead.rotation.x) * 0.1;
       this.frogHead.rotation.z = Math.sin(t * 0.5) * 0.03 + (talking ? Math.sin(t * 6) * 0.03 : 0);
       const hopK = st.hop ? (now - st.hop) / 900 : 2;
-      this.frog.position.y = 0.4 + (hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0);
+      this.frog.position.y = 0.15 + (hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0);
     }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
@@ -3828,7 +3828,7 @@ function queueEval(ply) {
   const c = new Chess(fen);
   if (c.isCheckmate()) { S.evals[ply] = { cp: c.turn === 'w' ? -10000 : 10000, best: null, pv: [] }; onEval(ply); return; }
   if (c.isStalemate() || c.isInsufficient()) { S.evals[ply] = { cp: 0, best: null, pv: [] }; onEval(ply); return; }
-  engCoach.analyze(fen, { depth: 14, movetime: 900, multipv: 1 }).then((res) => {
+  engCoach.analyze(fen, { depth: 16, movetime: 1200, multipv: 1 }).then((res) => {
     if (gid !== S.gameId) return;
     const l = res.lines[0]; if (!l) return;
     S.evals[ply] = { cp: scoreToWhiteCp(l.score, c.turn), best: l.move, pv: l.pv, depth: l.depth };
@@ -3836,11 +3836,19 @@ function queueEval(ply) {
   });
 }
 function onEval(ply) { if (S.mode === 'review') return; tryJudge(ply); tryJudge(ply + 1); renderEvalChip(); }
+// Verlust eines Zugs – robust gegen das Rauschen flacher Browser-Analysen
+function plyLoss(i) {
+  const m = S.game.historyMoves[i - 1], b = S.evals[i - 1], a = S.evals[i];
+  if (!m || !b || !a) return 0;
+  if (b.best && b.best === m.uci) return 0;                                   // Engine-Zug ist nie ein Fehler
+  if (i <= 24 && bookMoves(S.fens[i - 1]).some((x) => x.uci === m.uci)) return 0; // Theorie ist nie ein Fehler
+  return Math.max(0, moveLoss(b.cp, a.cp, m.color) - 3);                      // Rausch-Toleranz
+}
 function tryJudge(i) {
   if (i < 1 || S.judged[i] || !S.evals[i - 1] || !S.evals[i]) return;
   const m = S.game.historyMoves[i - 1]; if (!m) return;
   S.judged[i] = true;
-  const loss = moveLoss(S.evals[i - 1].cp, S.evals[i].cp, m.color);
+  const loss = plyLoss(i);
   S.cls[i] = { loss, c: classify(loss) };
   renderMoveList();
   if (S.mode === 'frog' && S.players[m.color].kind === 'me' && S.coach > 0) commentMyMove(i, m, loss);
@@ -4092,7 +4100,7 @@ async function startAnalysis() {
       if (c.isCheckmate()) S.evals[i] = { cp: c.turn === 'w' ? -10000 : 10000, best: null, pv: [] };
       else if (c.isStalemate() || c.isInsufficient()) S.evals[i] = { cp: 0, best: null, pv: [] };
       else {
-        const res = await engCoach.analyze(S.fens[i], { depth: 13, movetime: 700, multipv: 1 });
+        const res = await engCoach.analyze(S.fens[i], { depth: 14, movetime: 1000, multipv: 1 });
         const l = res.lines[0];
         S.evals[i] = l ? { cp: scoreToWhiteCp(l.score, c.turn), best: l.move, pv: l.pv } : { cp: S.evals[i - 1] ? S.evals[i - 1].cp : 0, best: null, pv: [] };
       }
@@ -4100,7 +4108,7 @@ async function startAnalysis() {
     const bar = $('#anaBar'); if (bar) bar.style.width = ((i + 1) / (n + 1) * 100) + '%';
   }
   if (gid !== S.gameId) return;
-  for (let i = 1; i <= n; i++) { const m = S.game.historyMoves[i - 1]; const loss = moveLoss(S.evals[i - 1].cp, S.evals[i].cp, m.color); S.cls[i] = { loss, c: classify(loss) }; }
+  for (let i = 1; i <= n; i++) { const loss = plyLoss(i); S.cls[i] = { loss, c: classify(loss) }; }
   renderReport();
   reviewGo(n);
 }
