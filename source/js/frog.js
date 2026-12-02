@@ -24,8 +24,8 @@ export class Frog {
   _build() {
     const f = this.group;
     const P = (o) => new THREE.MeshPhysicalMaterial(o);
-    const skin = this.skinMat = P({ color: 0x86cf5e, roughness: 0.55, sheen: 0.7, sheenColor: new THREE.Color(0xe2ffb8), sheenRoughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.55 });
-    const belly = P({ color: 0xf6f2cf, roughness: 0.7, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) });
+    const skin = this.skinMat = P({ color: 0x5fbf3a, roughness: 0.5, sheen: 0.25, sheenColor: new THREE.Color(0xc8f59a), sheenRoughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.45 });
+    const belly = P({ color: 0xf3eebb, roughness: 0.7, sheen: 0.15, sheenColor: new THREE.Color(0xffffff) });
     const white = P({ color: 0xffffff, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
     const iris = P({ color: 0x2b1d16, roughness: 0.05, clearcoat: 1 });
     const glint = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -51,7 +51,7 @@ export class Frog {
     mesh(S(1.3), belly, head, [0, 0.5, 0.78], [1.15, 0.55, 0.78]);
     this.pouch = mesh(S(0.62), belly, head, [0, 0.12, 1.02], [1, 0.55, 0.8]);
     // Punkte auf dem Kopf
-    const spotM = P({ color: 0x6cb848, roughness: 0.6 });
+    const spotM = P({ color: 0x47a02a, roughness: 0.6 });
     for (const [x, y, z, r] of [[-0.9, 1.75, -0.9, 0.22], [0.7, 1.85, -1.1, 0.17], [1.5, 1.3, -0.6, 0.15], [-1.6, 1.15, -0.3, 0.13]]) mesh(S(r, 16, 12), spotM, head, [x, y, z], [1, 0.45, 1]);
 
     // Augen
