@@ -5264,7 +5264,7 @@ function bindUi() {
     if (pl && S.mode === 'review') reviewGo(+pl.dataset.ply);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea, select')) return;
+    if (e.target && e.target.matches && e.target.matches('input, textarea, select')) return;
     if (e.key === 'Escape') { closeModal(); return; }
     if (modalOpen()) return;
     const k = e.key.toLowerCase();
