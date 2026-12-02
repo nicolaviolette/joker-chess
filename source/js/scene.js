@@ -536,6 +536,8 @@ export class Table3D {
   }
   setHelpStyle(style) {
     this.helpStyle = style === 'temple' ? 'temple' : 'desk';
+    if (this.helpStyle === 'temple') { this.helpGroup.position.set(-6.25, 0, 1.5); this.helpGroup.rotation.y = 0.5; this.helpGroup.scale.setScalar(0.9); }
+    else { this.helpGroup.position.set(-6.7, 0, 0.9); this.helpGroup.rotation.y = 0.35; this.helpGroup.scale.setScalar(1); }
     this.deskBell.visible = this.helpStyle === 'desk'; this.templeBell.visible = this.helpStyle === 'temple';
     if (this._helpState) this.setHelp(this._helpState);
   }

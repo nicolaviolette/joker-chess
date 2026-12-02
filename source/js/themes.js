@@ -3,8 +3,8 @@ export const THEMES = [
   {
     id: 'temple', name: 'Tempel', desc: 'Japanischer Tempel: Shoji-Licht, rote Lacksäulen, Papierlaternen, Kirschblüten, Räucherstäbchen und eine Tempelglocke.',
     scene: {
-      bg: 0x140c08, fog: [26, 62], floor: 0x3b3424, exposure: 1.06,
-      table: { type: 'wood', base: '#c79c62', dark: '#9a7041' },
+      bg: 0x140c08, fog: [26, 62], floor: 0x3b3424, exposure: 1.02,
+      table: { type: 'wood', base: '#5b3520', dark: '#341b0e' },
       frame: { type: 'flat', base: '#151010', coord: 'rgba(214,176,98,0.95)', side: 0x0e0a09 },
       board: { type: 'wood', light: ['#efdcb8', '#d6be92'], dark: ['#6f3b25', '#4b2516'] },
       pieces: { w: 0xf3ead8, b: 0x15100e, rough: [0.3, 0.14], metal: 0, felt: 0x8c1d18 },

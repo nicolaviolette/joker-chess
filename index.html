@@ -1931,8 +1931,8 @@ const THEMES = [
   {
     id: 'temple', name: 'Tempel', desc: 'Japanischer Tempel: Shoji-Licht, rote Lacksäulen, Papierlaternen, Kirschblüten, Räucherstäbchen und eine Tempelglocke.',
     scene: {
-      bg: 0x140c08, fog: [26, 62], floor: 0x3b3424, exposure: 1.06,
-      table: { type: 'wood', base: '#c79c62', dark: '#9a7041' },
+      bg: 0x140c08, fog: [26, 62], floor: 0x3b3424, exposure: 1.02,
+      table: { type: 'wood', base: '#5b3520', dark: '#341b0e' },
       frame: { type: 'flat', base: '#151010', coord: 'rgba(214,176,98,0.95)', side: 0x0e0a09 },
       board: { type: 'wood', light: ['#efdcb8', '#d6be92'], dark: ['#6f3b25', '#4b2516'] },
       pieces: { w: 0xf3ead8, b: 0x15100e, rough: [0.3, 0.14], metal: 0, felt: 0x8c1d18 },
@@ -2602,7 +2602,7 @@ class TempleDecor {
     // Papierlaternen (Chōchin)
     this.lanterns = [];
     const lt = lanternTex('灯'), dot = soft();
-    for (const [x, y, z] of [[-9.5, 7.5, -8], [9.5, 7.5, -8]]) {
+    for (const [x, y, z] of [[-8.6, 5.4, -7.6], [8.6, 5.4, -7.6]]) {
       const g = new THREE.Group(); g.position.set(x, y, z); root.add(g);
       const body = new THREE.Mesh(new THREE.SphereGeometry(1.1, 32, 24), new THREE.MeshStandardMaterial({ map: lt, emissive: 0xff7a3d, emissiveMap: lt, emissiveIntensity: 0.9, roughness: 0.9 }));
       body.scale.set(1, 1.35, 1); g.add(body);
@@ -3191,6 +3191,8 @@ class Table3D {
   }
   setHelpStyle(style) {
     this.helpStyle = style === 'temple' ? 'temple' : 'desk';
+    if (this.helpStyle === 'temple') { this.helpGroup.position.set(-6.25, 0, 1.5); this.helpGroup.rotation.y = 0.5; this.helpGroup.scale.setScalar(0.9); }
+    else { this.helpGroup.position.set(-6.7, 0, 0.9); this.helpGroup.rotation.y = 0.35; this.helpGroup.scale.setScalar(1); }
     this.deskBell.visible = this.helpStyle === 'desk'; this.templeBell.visible = this.helpStyle === 'temple';
     if (this._helpState) this.setHelp(this._helpState);
   }

@@ -74,7 +74,7 @@ export class TempleDecor {
     // Papierlaternen (Chōchin)
     this.lanterns = [];
     const lt = lanternTex('灯'), dot = soft();
-    for (const [x, y, z] of [[-9.5, 7.5, -8], [9.5, 7.5, -8]]) {
+    for (const [x, y, z] of [[-8.6, 5.4, -7.6], [8.6, 5.4, -7.6]]) {
       const g = new THREE.Group(); g.position.set(x, y, z); root.add(g);
       const body = new THREE.Mesh(new THREE.SphereGeometry(1.1, 32, 24), new THREE.MeshStandardMaterial({ map: lt, emissive: 0xff7a3d, emissiveMap: lt, emissiveIntensity: 0.9, roughness: 0.9 }));
       body.scale.set(1, 1.35, 1); g.add(body);
