@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Frog } from './frog.js';
 
 const BOARD_Y = 0.32;            // Oberkante der Felder
 const sqX = (sq) => (sq & 7) - 3.5;
@@ -106,7 +107,6 @@ export class Table3D {
     this.captured = { w: [], b: [] };
     this.arrowsGroup = new THREE.Group();
     this.clock = { w: 0, b: 0, active: null, enabled: false, names: { w: 'Weiß', b: 'Schwarz' } };
-    this.frogState = { mood: 'idle', talkUntil: 0, lookSq: null, blinkAt: 2, think: false, hop: 0 };
     this.clockTex = null;
     this._init();
   }
@@ -499,69 +499,12 @@ export class Table3D {
 
   // ---------- Professor Quak ----------
   _buildFrog() {
-    const f = this.frog = new THREE.Group();
-    const skin = new THREE.MeshPhysicalMaterial({ color: 0x4f9e3a, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 0.6 });
-    const belly = new THREE.MeshPhysicalMaterial({ color: 0xd7e39a, roughness: 0.55 });
-    const white = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, clearcoat: 1 });
-    const black = new THREE.MeshPhysicalMaterial({ color: 0x050505, roughness: 0.1, clearcoat: 1 });
-    const pink = new THREE.MeshStandardMaterial({ color: 0xff8f9a, roughness: 0.7, transparent: true, opacity: 0.75 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xd8b25a, metalness: 1, roughness: 0.25 });
-    const S = (r, w = 32, h = 24) => new THREE.SphereGeometry(r, w, h);
-    const body = this.frogBody = new THREE.Mesh(S(2.3), skin); body.scale.set(1.15, 1.0, 0.9); body.position.y = 1.2; f.add(body);
-    const bel = new THREE.Mesh(S(1.75), belly); bel.scale.set(1.0, 1.05, 0.7); bel.position.set(0, 1.2, 1.1); f.add(bel);
-    const head = this.frogHead = new THREE.Group(); head.position.y = 3.7; f.add(head);
-    const hm = new THREE.Mesh(S(2.0), skin); hm.scale.set(1.32, 0.82, 1.0); head.add(hm);
-    // Kehlsack
-    const pouch = this.frogPouch = new THREE.Mesh(S(1.0), belly); pouch.scale.set(1.1, 0.6, 0.9); pouch.position.set(0, -0.9, 1.0); head.add(pouch);
-    // Mund
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.07, 10, 40, Math.PI * 0.8), new THREE.MeshStandardMaterial({ color: 0x1f3d17 }));
-    mouth.rotation.z = Math.PI + Math.PI * 0.1; mouth.position.set(0, 0.25, 1.55); mouth.scale.set(1, 0.55, 1); head.add(mouth);
-    const inner = this.frogMouth = new THREE.Mesh(S(0.9, 24, 12), new THREE.MeshStandardMaterial({ color: 0x6a1b26, roughness: 0.6 }));
-    inner.scale.set(1.3, 0.02, 0.4); inner.position.set(0, -0.55, 1.6); head.add(inner);
-    for (const sx of [-1, 1]) {
-      const ch = new THREE.Mesh(S(0.38), pink); ch.scale.set(1, 0.6, 0.3); ch.position.set(sx * 1.85, -0.15, 1.35); head.add(ch);
-      const nost = new THREE.Mesh(S(0.07, 8, 6), black); nost.position.set(sx * 0.28, 0.55, 1.92); head.add(nost);
-    }
-    // Augen
-    this.frogEyes = [];
-    for (const sx of [-1, 1]) {
-      const eg = new THREE.Group(); eg.position.set(sx * 1.1, 1.05, 0.55); head.add(eg);
-      const bulge = new THREE.Mesh(S(0.78), skin); eg.add(bulge);
-      const ball = new THREE.Mesh(S(0.6), white); ball.position.z = 0.28; eg.add(ball);
-      const pupilG = new THREE.Group(); pupilG.position.z = 0.28; eg.add(pupilG);
-      const pupil = new THREE.Mesh(S(0.3), black); pupil.position.z = 0.42; pupil.scale.set(1, 1, 0.5); pupilG.add(pupil);
-      const glint = new THREE.Mesh(S(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); glint.position.set(0.1, 0.12, 0.6); pupilG.add(glint);
-      const lid = new THREE.Mesh(S(0.82, 32, 16, ), skin); lid.scale.set(1, 0.05, 1); lid.position.y = 0.55; eg.add(lid);
-      // Brille
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 10, 32), gold); rim.position.z = 0.78; eg.add(rim);
-      this.frogEyes.push({ group: eg, pupil: pupilG, lid });
-    }
-    const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.95, 8), gold); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, 1.15, 1.33); head.add(bridge);
-    // Fliege
-    const bowM = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.5 });
-    for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4), bowM); c.rotation.z = sx * Math.PI / 2; c.position.set(sx * 0.33, 2.65, 1.75); f.add(c); }
-    const knot = new THREE.Mesh(S(0.15), bowM); knot.position.set(0, 2.65, 1.8); f.add(knot);
-    // Doktorhut
-    const hat = new THREE.Group(); hat.position.set(0.2, 1.75, -0.2); hat.rotation.z = -0.12; head.add(hat);
-    const capM = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.6 });
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.5, 24), capM); hat.add(cap);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 2.1), capM); board.position.y = 0.28; board.rotation.y = 0.5; hat.add(board);
-    const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9), gold); tassel.position.set(0.95, -0.1, 0.4); hat.add(tassel);
-    // Arme & Hände auf dem Tisch
-    this.frogHands = [];
-    for (const sx of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 2.2, 8, 16), skin);
-      arm.position.set(sx * 2.3, 1.0, 1.0); arm.rotation.x = 2.1; arm.rotation.z = -sx * 0.15; f.add(arm);
-      const hand = new THREE.Group(); hand.position.set(sx * 2.5, -0.05, 2.4); f.add(hand);
-      const palm = new THREE.Mesh(S(0.45), skin); palm.scale.set(1.2, 0.4, 1); hand.add(palm);
-      for (let i = -1; i <= 1; i++) { const fi = new THREE.Mesh(S(0.17), belly); fi.position.set(i * 0.33, 0, 0.5); fi.scale.set(1, 0.7, 1); hand.add(fi); }
-      this.frogHands.push(hand);
-    }
-    for (const m of f.children) m.castShadow = true;
-    f.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.frogObj = new Frog();
+    const f = this.frog = this.frogObj.group;
     f.position.set(0, 0.15, -7.3);
     f.scale.setScalar(0.7);
     this.rig.add(f);
+    this.scene.add(this.frogObj.tongue);
   }
 
   _buildHuman() {
@@ -803,6 +746,7 @@ export class Table3D {
       return;
     }
     if (e.target !== this.renderer.domElement) return;
+    { this._ndc(e); const pw = new THREE.Vector3(); if (this.raycaster.ray.intersectPlane(this.boardPlane, pw)) this.frogObj.setPointer(pw); }
     if (this.layers.sel !== null && this.layers.sel !== undefined) { const hs = this._squareAt(e); if (hs !== this.layers.hover) { this.layers.hover = hs; this._refreshOverlays(); } }
     else if (this.layers.hover !== null) { this.layers.hover = null; this._refreshOverlays(); }
     // Hover-Cursor
@@ -830,7 +774,7 @@ export class Table3D {
   // Bildschirmposition des Frosch-Kopfes für Sprechblasen
   frogScreenPos() {
     const v = new THREE.Vector3();
-    const target = this.frog.visible ? this.frogHead : this.human;
+    const target = this.frog.visible ? this.frogObj.head : this.human;
     target.getWorldPosition(v); v.y += this.frog.visible ? 2.4 : 6;
     v.project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
@@ -846,10 +790,20 @@ export class Table3D {
     }
     return { x0, y0, x1, y1, W: r.width, H: r.height, left: r.left, top: r.top };
   }
-  frogTalk(ms = 1800) { this.frogState.talkUntil = performance.now() + ms; }
-  frogMood(mood) { this.frogState.mood = mood; if (mood === 'happy') this.frogState.hop = performance.now(); }
-  frogThink(on) { this.frogState.think = on; }
-  frogLook(sq) { this.frogState.lookSq = sq; }
+  frogTalk(ms = 1800) { this.frogObj.talk(ms); }
+  frogMood(mood) { this.frogObj.mood(mood); }
+  frogThink(on) { this.frogObj.think(on); }
+  frogLook(sq) { this.frogObj.lookAtSquare(sq === null || sq === undefined ? null : new THREE.Vector3(sqX(sq), BOARD_Y, sqZ(sq))); }
+  frogReach(from, to) {
+    if (!this.frog.visible) return Promise.resolve();
+    return this.frogObj.reach(new THREE.Vector3(sqX(from), BOARD_Y, sqZ(from)), new THREE.Vector3(sqX(to), BOARD_Y, sqZ(to)));
+  }
+  frogPressClock(color) {
+    if (!this.frog.visible || !this.clockGroup.visible) return Promise.resolve();
+    const side = color === this.orientation ? 'R' : 'L';
+    const p = new THREE.Vector3(); this.clockButtons[side].getWorldPosition(p); p.y += 0.2;
+    return this.frogObj.tongueTo(p);
+  }
 
   // ---------- Animation ----------
   _tween(ms, fn, done) { this.tweens.push({ t0: performance.now(), ms, fn, done }); }
@@ -861,35 +815,7 @@ export class Table3D {
       return true;
     });
     if (this.fireflies && this.fireflies.visible) for (const f of this.fireflies.children) { const u = f.userData; f.position.set(u.base.x + Math.sin(t * u.sp + u.ph) * 0.8, u.base.y + Math.sin(t * u.sp * 1.3 + u.ph) * 0.5, u.base.z + Math.cos(t * u.sp + u.ph) * 0.6); f.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 2 * u.sp + u.ph)); }
-    // Frosch
-    if (this.frog.visible) {
-      const st = this.frogState;
-      const breathe = 1 + Math.sin(t * 2.1) * 0.012;
-      this.frogBody.scale.set(1.15 * breathe, 1.0 * breathe, 0.9);
-      const talking = now < st.talkUntil;
-      this.frogMouth.scale.y = talking ? 0.05 + Math.abs(Math.sin(t * 13)) * 0.35 : 0.02;
-      const pouch = st.think ? 0.6 + (Math.sin(t * 5) * 0.5 + 0.5) * 0.55 : 0.6 + (Math.sin(t * 2.1) * 0.5 + 0.5) * 0.06;
-      this.frogPouch.scale.set(1.1 * (pouch / 0.6) ** 0.5, pouch, 0.9 * (pouch / 0.6) ** 0.5);
-      // Blinzeln
-      if (t > st.blinkAt) { st.blinkAt = t + 2.5 + Math.random() * 4; st.blinkStart = t; }
-      const bk = st.blinkStart !== undefined ? Math.max(0, 1 - Math.abs((t - st.blinkStart) - 0.08) / 0.08) : 0;
-      for (const e of this.frogEyes) { e.lid.scale.y = 0.05 + bk * 0.95; e.lid.position.y = 0.55 - bk * 0.5; }
-      // Blick
-      let lx = 0, ly = -0.35;
-      if (st.think) { lx = Math.sin(t * 0.8) * 0.3; ly = 0.25; }
-      else if (st.lookSq !== null && st.lookSq !== undefined) {
-        const wp = new THREE.Vector3(sqX(st.lookSq), 0, sqZ(st.lookSq));
-        this.frog.worldToLocal(wp);
-        lx = THREE.MathUtils.clamp(wp.x / 8, -0.45, 0.45); ly = -0.25 - THREE.MathUtils.clamp((wp.z + 8) / 30, 0, 0.3);
-      }
-      for (const e of this.frogEyes) { e.pupil.rotation.y += (lx - e.pupil.rotation.y) * 0.15; e.pupil.rotation.x += (-ly - e.pupil.rotation.x) * 0.15; }
-      // Kopf
-      const sad = st.mood === 'sad';
-      this.frogHead.rotation.x += ((sad ? 0.25 : Math.sin(t * 0.7) * 0.03) - this.frogHead.rotation.x) * 0.1;
-      this.frogHead.rotation.z = Math.sin(t * 0.5) * 0.03 + (talking ? Math.sin(t * 6) * 0.03 : 0);
-      const hopK = st.hop ? (now - st.hop) / 900 : 2;
-      this.frog.position.y = 0.15 + (hopK < 1 ? Math.abs(Math.sin(hopK * Math.PI * 2)) * 1.2 : 0);
-    }
+    if (this.frog.visible) this.frogObj.update(t, this.camera);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     if (this.cb.onFrame) this.cb.onFrame();

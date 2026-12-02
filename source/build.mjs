@@ -1,13 +1,13 @@
 // Baut eine einzelne, eigenständige index.html (alle eigenen Module inline)
 import fs from 'fs';
-const order = ['chess', 'mini', 'engine', 'ui', 'openings', 'coach', 'lessons', 'net', 'themes', 'scene', 'learn', 'app'];
+const order = ['chess', 'mini', 'engine', 'ui', 'openings', 'coach', 'lessons', 'net', 'themes', 'frog', 'scene', 'learn', 'app'];
 const read = (n) => fs.readFileSync(`js/${n}.js`, 'utf8');
 
 function transform(name, src) {
   const exports = [];
   const externals = [];
   src = src.replace(/^import\s+([\s\S]*?)\s+from\s+'([^']+)';\s*$/gm, (all, what, from) => {
-    if (!from.startsWith('./')) { externals.push(all); return ''; }
+    if (!from.startsWith('./')) { externals.push(all.trim()); return ''; }
     const mod = from.replace('./', '').replace('.js', '');
     return `const ${what.replace(/\s+as\s+/g, ': ')} = __m[${JSON.stringify(mod)}];`;
   });

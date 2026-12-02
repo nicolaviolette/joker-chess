@@ -71,7 +71,7 @@ function onSquareDown(sq, canPick) {
   else { deselect(); if (inp.blocked) { const r = inp.blocked(sq); if (r) toast(r); } }
 }
 function select(sq) {
-  const pos = curPos(); S.selected = sq; scene.setSelected(sq);
+  const pos = curPos(); S.selected = sq; scene.setSelected(sq); scene.frogLook(sq);
   scene.showTargets([...new Set(pos.legalMoves({ from: sq }).map((m) => m.to))], pos.board);
 }
 function deselect() { S.selected = null; scene.setSelected(null); scene.showTargets([]); }
@@ -299,7 +299,7 @@ function newGame(cfg) {
   renderGamePanel();
   if (cfg.mode === 'frog') {
     const greet = [`Quak! Ich bin heute der <b>${LEVELS[S.level].name}</b> (~${LEVELS[S.level].elo}). Du spielst ${cname(S.me)}.`, S.clock.on ? ' Vergiss nicht: Nach deinem Zug <b>Uhr drücken</b> (Leertaste)!' : '', S.help[S.me] > 0 ? ` Der rote Knopf links gibt dir ${S.help[S.me] === Infinity ? 'unbegrenzt' : S.help[S.me] + '×'} Stockfish-Hilfe.` : ''].join('');
-    say(greet, { ms: 6500 });
+    say(greet, { ms: 6500, mood: 'happy' });
     sound('ribbit');
     if (S.coach > 0) queueEval(0);
   } else if (cfg.mode === 'local') say('Zwei Spieler, ein Brett. Weiß beginnt!', { ms: 3000, log: false });
@@ -343,7 +343,7 @@ async function makeMove(uci, source) {
   }
   if (checkGameOver()) return m;
   if (!S.clock.on) nextTurn();
-  else if (S.players[m.color].kind === 'frog') { await sleep(300 + Math.random() * 400); if (gid === S.gameId && !S.over) pressClock(m.color, 'frog'); }
+  else if (S.players[m.color].kind === 'frog') { await sleep(250 + Math.random() * 300); if (gid !== S.gameId || S.over) return m; await scene.frogPressClock(m.color); if (gid === S.gameId && !S.over) pressClock(m.color, 'frog'); }
   else if (S.players[m.color].kind === 'me') { const ply0 = ply; setTimeout(() => { if (gid === S.gameId && S.clock.pending === m.color && S.game.historyMoves.length === ply0) toast('⏱ Uhr drücken nicht vergessen – <kbd>Leertaste</kbd>'); }, 3500); }
   return m;
 }
@@ -425,6 +425,8 @@ async function frogTurn() {
   if (rest > 0) await sleep(rest);
   scene.frogThink(false); S.frogBusy = false;
   if (gid !== S.gameId || S.over || !uci) return;
+  await scene.frogReach(sq(uci.slice(0, 2)), sq(uci.slice(2, 4)));
+  if (gid !== S.gameId || S.over) return;
   await makeMove(uci, 'frog');
 }
 async function pickEngineMove(fen, lvl) {
@@ -488,15 +490,15 @@ function commentMyMove(i, m, loss) {
       const tags = diagnoseMistake({ fenBefore: S.fens[i - 1], played: m.uci, best: before.best, reply: after.best, cpAfter: after.cp, color: m.color, phase: i < 20 ? 'Eröffnung' : 'Mittelspiel' });
       const t = GAP_TAGS[tags[0]]; if (t) gapNote = `<div class="gapnote">📖 Gemerkt: <b>${esc(t.label)}</b> – kommt nach der Partie in deinen Lernpfad.</div>`;
     }
-    say(`<b class="${cls.cls}">${fig(m.san)}${cls.sym} ${cls.label}.</b> ${ex.why} ${ex.better}${gapNote}`, { cls: cls.cls, mood: cls.cls === 'blunder' ? 'happy' : undefined });
+    say(`<b class="${cls.cls}">${fig(m.san)}${cls.sym} ${cls.label}.</b> ${ex.why} ${ex.better}${gapNote}`, { cls: cls.cls, mood: cls.cls === 'blunder' ? 'oops' : 'surprised' });
     if (before.best && S.game.historyMoves.length === i) {
       const b = before.best; scene.setArrows([{ from: sq(b.slice(0, 2)), to: sq(b.slice(2, 4)), color: 0x2f9e44, opacity: 0.55 }]);
       setTimeout(() => { if (!S.hints) scene.setArrows([]); }, 2600);
     }
   } else if (S.coach >= 2) {
-    if (before.best === m.uci && top) say(`<b class="good">✓ ${fig(m.san)}!</b> ${top.text}`, { cls: 'good' });
+    if (before.best === m.uci && top) say(`<b class="good">✓ ${fig(m.san)}!</b> ${top.text}`, { cls: 'good', mood: 'clap' });
     else if (top) say(top.text);
-    else if (before.best === m.uci && S.coach >= 3) say(`<b class="good">✓ ${fig(m.san)}</b> – genau der Stockfish-Zug.`, { cls: 'good' });
+    else if (before.best === m.uci && S.coach >= 3) say(`<b class="good">✓ ${fig(m.san)}</b> – genau der Stockfish-Zug.`, { cls: 'good', mood: 'clap' });
   }
 }
 const sq = (s) => 'abcdefgh'.indexOf(s[0]) + (s[1] - 1) * 8;
@@ -520,6 +522,7 @@ function frogMoveComment(before, m) {
   const mot = moveMotifs(before, m.uci);
   const top = mot.find((x) => !x.warn && x.imp >= 40);
   if (top) say(`Quak! ${top.text}`, { mood: 'happy' });
+  else if (S.game.inCheck()) scene.frogMood('happy');
   if (S.coach >= 3 && !S.game.inCheck() && !S.over) threatHint();
 }
 async function threatHint() {
@@ -549,7 +552,7 @@ async function onHelp() {
   if (S.game.turn !== col || S.players[col].kind !== 'me') { toast('Hilfe gibt es nur, wenn du am Zug bist.'); return; }
   if (S.hints && S.hints.ply === S.game.historyMoves.length) { toast('Die Vorschläge stehen schon auf dem Brett.'); return; }
   if (!(S.help[col] > 0)) { toast('Kein Hilfe-Drücker mehr übrig!'); sound('bad'); return; }
-  S.help[col]--; S.helpUsed[col]++; updateHelpView(); scene.animateHelpPress(); sound('help');
+  S.help[col]--; S.helpUsed[col]++; updateHelpView(); scene.animateHelpPress(); sound('help'); scene.frogMood('surprised');
   if (S.mode === 'online') net && net.send({ t: 'help', color: col, left: S.help[col] === Infinity ? 'inf' : S.help[col] });
   const gid = S.gameId, ply = S.game.historyMoves.length, fen = S.game.fen();
   say(S.mode === 'frog' ? 'Ah, der rote Knopf! Moment, ich frage Stockfish…' : 'Stockfish rechnet…', { ms: 1800 });
@@ -594,8 +597,8 @@ function endGame(result, reason) {
   updateClockView(); updateHelpView();
   const myScore = S.mode === 'local' ? null : result === '1/2-1/2' ? 0.5 : (result === '1-0') === (S.me === 'w') ? 1 : 0;
   let title = result === '1/2-1/2' ? 'Remis' : S.mode === 'local' ? (result === '1-0' ? 'Weiß gewinnt' : 'Schwarz gewinnt') : myScore === 1 ? 'Sieg!' : 'Niederlage';
-  if (myScore === 1) { sound('win'); scene.frogMood('sad'); if (S.mode === 'frog') say('Quaaak… gut gespielt. Ich will Revanche!', { mood: 'sad' }); }
-  else if (myScore === 0) { scene.frogMood('happy'); if (S.mode === 'frog') say('Quak quak! Schau dir die Analyse an – da steckt dein nächster Elo-Sprung drin.', { mood: 'happy' }); }
+  if (myScore === 1) { sound('win'); scene.frogMood('sad'); if (S.mode === 'frog') say('Quaaak… gut gespielt. Ich will Revanche!'); }
+  else if (myScore === 0) { scene.frogMood('cheer'); if (S.mode === 'frog') say('Quak quak! Schau dir die Analyse an – da steckt dein nächster Elo-Sprung drin.'); }
   // Speichern
   let eloInfo = '';
   if (S.mode === 'frog' && S.game.historyMoves.length >= 6 && S.takebacks === 0) {

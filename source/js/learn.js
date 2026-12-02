@@ -163,7 +163,7 @@ export function initLearn(ctx) {
     if (!ok && st.mate && isLast) { const t = c.clone(); t.move(uci); ok = t.isCheckmate(); }
     if (!ok && st.engineCheck && L.k === 0) ok = await engineAccepts(uci);
     if (!ok) {
-      L.wrong++; sound('bad');
+      L.wrong++; sound('bad'); scene().frogMood('surprised');
       const fb = $('#fb'); if (fb) fb.innerHTML = `<div class="no">${fig(m.san)} ist es nicht. ${L.wrong >= 2 && st.hint ? st.hint : 'Versuch es nochmal!'}</div>`;
       if (L.wrong >= 2) { const e = expectedMove(); if (e) marks([[sqName(e.from), 'g']]); }
       if (L.def.onWrong) L.def.onWrong(L.i, m);
@@ -175,7 +175,7 @@ export function initLearn(ctx) {
       await sleep(450);
       await playOn(st.sol[L.k]); L.k++;
     }
-    if (L.k >= st.sol.length) { sound('good'); scene().frogMood('happy'); solvedNow(`✓ ${st.done || 'Richtig!'}`); ctx.setInput(null); }
+    if (L.k >= st.sol.length) { sound('good'); scene().frogMood('clap'); solvedNow(`✓ ${st.done || 'Richtig!'}`); ctx.setInput(null); }
   }
   async function engineAccepts(uci) {
     const st = L.st, c = L.pos.clone(); c.move(uci);
@@ -236,7 +236,7 @@ export function initLearn(ctx) {
   function checkPlayGoal(m, byUser) {
     const st = L.st, p = L.pos, tag = $('#playTag');
     const fail = (t) => { L.playOver = true; sound('bad'); $('#fb').innerHTML = `<div class="no">${t} <button class="btn sm" id="again">Nochmal</button></div>`; $('#again').onclick = () => renderStep(); ctx.setInput(null); return true; };
-    const win = (t) => { L.playOver = true; sound('win'); scene().frogMood('sad'); solvedNow(`✓ ${t}`); ctx.setInput(null); return true; };
+    const win = (t) => { L.playOver = true; sound('win'); scene().frogMood('clap'); solvedNow(`✓ ${t}`); ctx.setInput(null); return true; };
     const userIsWinner = p.isCheckmate() && p.turn !== L.userSide;
     if (st.goal === 'hold') {
       if (p.isCheckmate()) return fail('Matt – leider verloren.');
