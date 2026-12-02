@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Frog } from './frog.js';
+import { Atmosphere } from './atmos.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const BOARD_Y = 0.32;            // Oberkante der Felder
 const sqX = (sq) => (sq & 7) - 3.5;
@@ -147,6 +152,13 @@ export class Table3D {
     this.rig = new THREE.Group(); scene.add(this.rig);
     this._buildClock();
     this._buildHelpButton();
+    this.atmos = new Atmosphere(scene, { lampParts: this.lampParts, spot: this.spot, win: this.win });
+    try {
+      const comp = this.composer = new EffectComposer(r);
+      comp.addPass(new RenderPass(scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.45, 0.55, 0.82);
+      comp.addPass(this.bloom); comp.addPass(new OutputPass());
+    } catch (e) { this.composer = null; }
     this._buildFrog();
     this._buildHuman();
     scene.add(this.arrowsGroup);
@@ -178,6 +190,7 @@ export class Table3D {
   resize() {
     const W = this.container.clientWidth, H = this.container.clientHeight;
     this.renderer.setSize(W, H); this.camera.aspect = W / H;
+    if (this.composer) { this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); this.composer.setSize(W, H); }
     // Auf schmalen Bildschirmen weiter weg
     this.camera.fov = W / H < 0.8 ? 66 : W / H < 1.15 ? 54 : 48;
     this.camera.updateProjectionMatrix();
@@ -188,11 +201,11 @@ export class Table3D {
     floor.rotation.x = -Math.PI / 2; floor.position.y = -7.5; floor.receiveShadow = true; this.scene.add(floor);
     // Pendelleuchte
     const shade = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.4, 48, 1, true), this.shadeMat = new THREE.MeshStandardMaterial({ color: 0x1f3a2a, metalness: 0.6, roughness: 0.35, side: THREE.DoubleSide }));
-    shade.position.set(0, 17.2, 2); this.scene.add(shade);
+    shade.position.set(0, 17.2, 2); this.scene.add(shade); this.lampParts = [shade];
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
-    bulb.position.set(0, 16.5, 2); this.scene.add(bulb);
+    bulb.position.set(0, 16.5, 2); this.scene.add(bulb); this.lampParts.push(bulb);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 12), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-    cord.position.set(0, 23.8, 2); this.scene.add(cord);
+    cord.position.set(0, 23.8, 2); this.scene.add(cord); cord.userData.k = 0.5; this.lampParts.push(cord);
     // Hintergrund: Bücherregal-Silhouetten & Fenster mit Mond (Atmosphäre)
     const shelfMat = new THREE.MeshStandardMaterial({ color: 0x24170f, roughness: 0.9 });
     const shelf = new THREE.Group();
@@ -404,6 +417,8 @@ export class Table3D {
     this.rimLight.color.set(L.rim);
     this.shadeMat.color.set(T.shade);
     this.shelf.visible = T.decor.shelf; this.win.visible = T.decor.window;
+    this.atmos.apply(T);
+    if (this.bloom) this.bloom.strength = T.bloom ?? 0.4;
     this.fireflies.visible = T.decor.fireflies; this.lanterns.visible = T.decor.lanterns; this.columns.visible = T.decor.columns;
   }
 
@@ -826,8 +841,10 @@ export class Table3D {
     });
     if (this.fireflies && this.fireflies.visible) for (const f of this.fireflies.children) { const u = f.userData; f.position.set(u.base.x + Math.sin(t * u.sp + u.ph) * 0.8, u.base.y + Math.sin(t * u.sp * 1.3 + u.ph) * 0.5, u.base.z + Math.cos(t * u.sp + u.ph) * 0.6); f.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 2 * u.sp + u.ph)); }
     if (this.frog.visible) this.frogObj.update(t, this.camera);
+    const dt = Math.min(0.05, t - (this._lastT || t)); this._lastT = t;
+    this.atmos.update(t, dt);
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.cb.onFrame) this.cb.onFrame();
   }
 }

@@ -10,7 +10,7 @@ export const store = {
 
 // ---------- Sound (synthetisch, keine Dateien) ----------
 let actx = null, soundOn = store.get('sound', true);
-export function setSound(on) { soundOn = on; store.set('sound', on); }
+export function setSound(on) { soundOn = on; store.set('sound', on); setAmbience(ambKind); }
 export function isSoundOn() { return soundOn; }
 function ac() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { actx = null; } } return actx; }
 function knock(t0, freq = 180, dur = 0.07, gain = 0.5) {
@@ -86,3 +86,66 @@ export function fmtClock(ms) {
 }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const today = () => Math.floor(Date.now() / 86400000);
+
+// ---------- Ambiente (leise Hintergrundgeräusche, synthetisch) ----------
+let amb = null, ambKind = null, ambOn = store.get('ambience', true);
+export function isAmbienceOn() { return ambOn; }
+export function setAmbienceOn(on) { ambOn = on; store.set('ambience', on); setAmbience(ambKind); }
+function noiseBuffer(a, sec = 3, brown = false) {
+  const len = a.sampleRate * sec, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+  return buf;
+}
+export function setAmbience(kind) {
+  ambKind = kind;
+  if (amb) { amb.stop(); amb = null; }
+  if (!kind || !ambOn || !isSoundOn()) return;
+  const a = ac(); if (!a) return;
+  if (a.state === 'suspended') a.resume();
+  const master = a.createGain(); master.gain.value = 0; master.connect(a.destination);
+  master.gain.linearRampToValueAtTime(1, a.currentTime + 2.5);
+  const nodes = [], timers = [];
+  const loopNoise = (brown, filterType, freq, q, gain) => {
+    const src = a.createBufferSource(); src.buffer = noiseBuffer(a, 3, brown); src.loop = true;
+    const f = a.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q;
+    const g = a.createGain(); g.gain.value = gain;
+    src.connect(f).connect(g).connect(master); src.start(); nodes.push(src); return g;
+  };
+  const every = (min, max, fn) => { const tick = () => { fn(); timers.push(setTimeout(tick, min + Math.random() * (max - min))); }; timers.push(setTimeout(tick, min)); };
+  const burst = (dur, freq, gain, type = 'highpass') => {
+    const src = a.createBufferSource(); src.buffer = noiseBuffer(a, dur); const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = a.createGain(); const t = a.currentTime; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(master); src.start(t); src.stop(t + dur);
+  };
+  const chirp = (freq, gain, n = 3) => {
+    for (let k = 0; k < n; k++) {
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + k * 0.07;
+      o.frequency.value = freq; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      o.connect(g).connect(master); o.start(t); o.stop(t + 0.06);
+    }
+  };
+  if (kind === 'fire') {           // Kaminfeuer im Nebenraum
+    loopNoise(true, 'lowpass', 320, 0.7, 0.05);
+    every(70, 420, () => burst(0.02 + Math.random() * 0.04, 1800 + Math.random() * 3000, 0.012 + Math.random() * 0.03));
+    every(2500, 7000, () => burst(0.12, 600, 0.03, 'bandpass'));
+  } else if (kind === 'rain') {    // Regen am Fenster
+    loopNoise(false, 'bandpass', 1400, 0.4, 0.022);
+    loopNoise(true, 'lowpass', 220, 0.7, 0.035);
+    every(120, 700, () => burst(0.015, 3500 + Math.random() * 3000, 0.008 + Math.random() * 0.012));
+  } else if (kind === 'pond') {    // Grillen & ferne Frösche
+    loopNoise(true, 'lowpass', 300, 0.7, 0.015);
+    every(900, 2600, () => chirp(4200 + Math.random() * 500, 0.006 + Math.random() * 0.006, 2 + Math.floor(Math.random() * 3)));
+    every(5000, 13000, () => {
+      const o = a.createOscillator(), lfo = a.createOscillator(), lg = a.createGain(), g = a.createGain(), f = a.createBiquadFilter(), t = a.currentTime;
+      o.type = 'sawtooth'; o.frequency.value = 95 + Math.random() * 40; lfo.frequency.value = 30; lg.gain.value = 25; f.type = 'lowpass'; f.frequency.value = 500;
+      lfo.connect(lg).connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.018, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(f).connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + 0.4); lfo.stop(t + 0.4);
+    });
+  } else if (kind === 'hall') {    // ruhiger großer Raum
+    loopNoise(true, 'lowpass', 180, 0.7, 0.025);
+    loopNoise(false, 'bandpass', 500, 0.3, 0.004);
+  }
+  amb = { stop() { timers.forEach(clearTimeout); try { master.gain.cancelScheduledValues(a.currentTime); master.gain.setValueAtTime(master.gain.value, a.currentTime); master.gain.linearRampToValueAtTime(0, a.currentTime + 0.6); } catch { /* egal */ } setTimeout(() => { nodes.forEach((n) => { try { n.stop(); } catch { /* egal */ } }); master.disconnect(); }, 700); } };
+}

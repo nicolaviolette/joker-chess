@@ -278,6 +278,10 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--gold);font-weight:600
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const __m = {};
 globalThis.__MINI_WORKER_SRC = "const __m = {};\n__m[\"chess\"] = (() => {\n// Joker Chess – eigenes, vollständiges Regelwerk (FEN, SAN, PGN, Remisregeln)\n// Felder: 0 = a1 … 7 = h1, 56 = a8 … 63 = h8. Figuren: 'PNBRQK' weiß, 'pnbrqk' schwarz.\n\nconst START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';\nconst FILES = 'abcdefgh';\nconst sqName = (i) => FILES[i & 7] + ((i >> 3) + 1);\nconst sqIndex = (s) => FILES.indexOf(s[0]) + (parseInt(s[1], 10) - 1) * 8;\nconst fileOf = (i) => i & 7;\nconst rankOf = (i) => i >> 3;\nconst colorOf = (p) => (p ? (p === p.toUpperCase() ? 'w' : 'b') : null);\nconst typeOf = (p) => (p ? p.toLowerCase() : null);\nconst VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };\n\nconst KN = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];\nconst KG = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];\nconst DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];\nconst ORTH = [[1, 0], [-1, 0], [0, 1], [0, -1]];\n\n// Vorberechnete Sprungtabellen\nconst KNIGHT_T = [], KING_T = [], RAYS = { d: [], o: [] };\nfor (let s = 0; s < 64; s++) {\n  const f = s & 7, r = s >> 3;\n  KNIGHT_T[s] = KN.filter(([df, dr]) => f + df >= 0 && f + df < 8 && r + dr >= 0 && r + dr < 8).map(([df, dr]) => s + df + dr * 8);\n  KING_T[s] = KG.filter(([df, dr]) => f + df >= 0 && f + df < 8 && r + dr >= 0 && r + dr < 8).map(([df, dr]) => s + df + dr * 8);\n  for (const [key, dirs] of [['d', DIAG], ['o', ORTH]]) {\n    RAYS[key][s] = dirs.map(([df, dr]) => {\n      const ray = []; let ff = f + df, rr = r + dr;\n      while (ff >= 0 && ff < 8 && rr >= 0 && rr < 8) { ray.push(ff + rr * 8); ff += df; rr += dr; }\n      return ray;\n    });\n  }\n}\n\nclass Chess {\n  constructor(fen = START_FEN) { this.load(fen); }\n\n  load(fen) {\n    const parts = fen.trim().split(/\\s+/);\n    if (parts.length < 4) throw new Error('Ungültige FEN');\n    this.board = new Array(64).fill(null);\n    const rows = parts[0].split('/');\n    if (rows.length !== 8) throw new Error('Ungültige FEN');\n    for (let r = 0; r < 8; r++) {\n      let f = 0;\n      for (const ch of rows[r]) {\n        if (/\\d/.test(ch)) f += +ch;\n        else { this.board[(7 - r) * 8 + f] = ch; f++; }\n      }\n    }\n    this.turn = parts[1] === 'b' ? 'b' : 'w';\n    this.castling = { K: parts[2].includes('K'), Q: parts[2].includes('Q'), k: parts[2].includes('k'), q: parts[2].includes('q') };\n    this.ep = parts[3] && parts[3] !== '-' ? sqIndex(parts[3]) : -1;\n    this.halfmove = parseInt(parts[4] || '0', 10);\n    this.fullmove = parseInt(parts[5] || '1', 10);\n    this.stack = [];\n    this.historyMoves = [];\n    this.startFen = this.fen();\n    this.repetition = [this.key()];\n    return this;\n  }\n\n  clone() {\n    const c = Object.create(Chess.prototype);\n    c.board = this.board.slice(); c.turn = this.turn; c.castling = { ...this.castling };\n    c.ep = this.ep; c.halfmove = this.halfmove; c.fullmove = this.fullmove;\n    c.stack = this.stack.slice(); c.historyMoves = this.historyMoves.slice();\n    c.startFen = this.startFen; c.repetition = this.repetition.slice();\n    return c;\n  }\n\n  fen() {\n    let s = '';\n    for (let r = 7; r >= 0; r--) {\n      let empty = 0;\n      for (let f = 0; f < 8; f++) {\n        const p = this.board[r * 8 + f];\n        if (!p) empty++; else { if (empty) { s += empty; empty = 0; } s += p; }\n      }\n      if (empty) s += empty;\n      if (r) s += '/';\n    }\n    let c = (this.castling.K ? 'K' : '') + (this.castling.Q ? 'Q' : '') + (this.castling.k ? 'k' : '') + (this.castling.q ? 'q' : '');\n    return `${s} ${this.turn} ${c || '-'} ${this.epFenSquare()} ${this.halfmove} ${this.fullmove}`;\n  }\n  // e.p.-Feld nur angeben, wenn tatsächlich ein Schlag möglich ist (für Wiederholungs-Keys)\n  epFenSquare() {\n    if (this.ep < 0) return '-';\n    const pawn = this.turn === 'w' ? 'P' : 'p';\n    const dir = this.turn === 'w' ? -8 : 8;\n    const f = this.ep & 7;\n    for (const df of [-1, 1]) {\n      if (f + df < 0 || f + df > 7) continue;\n      if (this.board[this.ep + dir + df] === pawn) return sqName(this.ep);\n    }\n    return '-';\n  }\n  key() { return this.fen().split(' ').slice(0, 4).join(' '); }\n\n  get(sq) { return this.board[typeof sq === 'string' ? sqIndex(sq) : sq]; }\n  kingSq(color) { const k = color === 'w' ? 'K' : 'k'; return this.board.indexOf(k); }\n\n  // Wird Feld sq von Farbe by angegriffen?\n  isAttacked(sq, by) { return this.attackers(sq, by, true).length > 0; }\n\n  attackers(sq, by, firstOnly = false, board = this.board) {\n    const res = [];\n    const up = by === 'w';\n    const P = up ? 'P' : 'p', N = up ? 'N' : 'n', B = up ? 'B' : 'b', R = up ? 'R' : 'r', Q = up ? 'Q' : 'q', K = up ? 'K' : 'k';\n    const f = sq & 7;\n    // Bauern\n    const pr = up ? sq - 8 : sq + 8;\n    if (pr >= 0 && pr < 64) {\n      if (f > 0 && board[pr - 1] === P) { res.push(pr - 1); if (firstOnly) return res; }\n      if (f < 7 && board[pr + 1] === P) { res.push(pr + 1); if (firstOnly) return res; }\n    }\n    for (const t of KNIGHT_T[sq]) if (board[t] === N) { res.push(t); if (firstOnly) return res; }\n    for (const t of KING_T[sq]) if (board[t] === K) { res.push(t); if (firstOnly) return res; }\n    for (const ray of RAYS.d[sq]) for (const t of ray) { const p = board[t]; if (p) { if (p === B || p === Q) { res.push(t); if (firstOnly) return res; } break; } }\n    for (const ray of RAYS.o[sq]) for (const t of ray) { const p = board[t]; if (p) { if (p === R || p === Q) { res.push(t); if (firstOnly) return res; } break; } }\n    return res;\n  }\n\n  inCheck(color = this.turn) { const k = this.kingSq(color); return k >= 0 && this.isAttacked(k, color === 'w' ? 'b' : 'w'); }\n\n  // Pseudo-legale Züge\n  pseudoMoves(color = this.turn) {\n    const out = [], b = this.board, white = color === 'w';\n    const enemy = (p) => p && colorOf(p) !== color;\n    const add = (from, to, flags, promo) => {\n      const piece = b[from];\n      const captured = flags === 'e' ? (white ? 'p' : 'P') : b[to];\n      if (promo) for (const pr of ['q', 'r', 'b', 'n']) out.push({ from, to, piece, captured, flags, promotion: pr });\n      else out.push({ from, to, piece, captured, flags });\n    };\n    for (let s = 0; s < 64; s++) {\n      const p = b[s];\n      if (!p || colorOf(p) !== color) continue;\n      const t = typeOf(p), f = s & 7, r = s >> 3;\n      if (t === 'p') {\n        const dir = white ? 8 : -8, startR = white ? 1 : 6, lastR = white ? 6 : 1;\n        const one = s + dir;\n        if (one >= 0 && one < 64 && !b[one]) {\n          add(s, one, 'n', r === lastR);\n          if (r === startR && !b[one + dir]) add(s, one + dir, 'b');\n        }\n        for (const df of [-1, 1]) {\n          if (f + df < 0 || f + df > 7) continue;\n          const c = s + dir + df;\n          if (c < 0 || c > 63) continue;\n          if (enemy(b[c])) add(s, c, 'c', r === lastR);\n          else if (c === this.ep) add(s, c, 'e');\n        }\n      } else if (t === 'n' || t === 'k') {\n        for (const to of (t === 'n' ? KNIGHT_T : KING_T)[s]) {\n          if (!b[to]) add(s, to, 'n'); else if (enemy(b[to])) add(s, to, 'c');\n        }\n        if (t === 'k') {\n          const opp = white ? 'b' : 'w';\n          const home = white ? 4 : 60;\n          if (s === home) {\n            const [ck, cq, rook] = white ? ['K', 'Q', 'R'] : ['k', 'q', 'r'];\n            if (this.castling[ck] && !b[s + 1] && !b[s + 2] && b[s + 3] === rook &&\n              !this.isAttacked(s, opp) && !this.isAttacked(s + 1, opp) && !this.isAttacked(s + 2, opp)) add(s, s + 2, 'k');\n            if (this.castling[cq] && !b[s - 1] && !b[s - 2] && !b[s - 3] && b[s - 4] === rook &&\n              !this.isAttacked(s, opp) && !this.isAttacked(s - 1, opp) && !this.isAttacked(s - 2, opp)) add(s, s - 2, 'q');\n          }\n        }\n      } else {\n        const sets = t === 'b' ? RAYS.d[s] : t === 'r' ? RAYS.o[s] : RAYS.d[s].concat(RAYS.o[s]);\n        for (const ray of sets) for (const to of ray) {\n          if (!b[to]) add(s, to, 'n');\n          else { if (enemy(b[to])) add(s, to, 'c'); break; }\n        }\n      }\n    }\n    return out;\n  }\n\n  // Interner Zug ohne Legalitätsprüfung\n  _make(m) {\n    const b = this.board, white = this.turn === 'w';\n    this.stack.push({ castling: { ...this.castling }, ep: this.ep, halfmove: this.halfmove, fullmove: this.fullmove, move: m });\n    const piece = b[m.from];\n    b[m.to] = m.promotion ? (white ? m.promotion.toUpperCase() : m.promotion) : piece;\n    b[m.from] = null;\n    if (m.flags === 'e') b[m.to + (white ? -8 : 8)] = null;\n    if (m.flags === 'k') { b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = null; }\n    if (m.flags === 'q') { b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = null; }\n    // Rochaderechte\n    if (piece === 'K') { this.castling.K = this.castling.Q = false; }\n    if (piece === 'k') { this.castling.k = this.castling.q = false; }\n    for (const sq of [m.from, m.to]) {\n      if (sq === 0) this.castling.Q = false; if (sq === 7) this.castling.K = false;\n      if (sq === 56) this.castling.q = false; if (sq === 63) this.castling.k = false;\n    }\n    this.ep = m.flags === 'b' ? (m.from + m.to) / 2 : -1;\n    this.halfmove = (typeOf(piece) === 'p' || m.captured) ? 0 : this.halfmove + 1;\n    if (!white) this.fullmove++;\n    this.turn = white ? 'b' : 'w';\n  }\n  _unmake() {\n    const st = this.stack.pop(); if (!st) return null;\n    const m = st.move, b = this.board;\n    this.turn = this.turn === 'w' ? 'b' : 'w';\n    const white = this.turn === 'w';\n    b[m.from] = m.piece;\n    b[m.to] = m.flags === 'e' ? null : (m.captured || null);\n    if (m.flags === 'e') b[m.to + (white ? -8 : 8)] = m.captured;\n    if (m.flags === 'k') { b[m.to + 1] = b[m.to - 1]; b[m.to - 1] = null; }\n    if (m.flags === 'q') { b[m.to - 2] = b[m.to + 1]; b[m.to + 1] = null; }\n    this.castling = st.castling; this.ep = st.ep; this.halfmove = st.halfmove; this.fullmove = st.fullmove;\n    return m;\n  }\n\n  legalMoves(opts = {}) {\n    const color = this.turn, res = [];\n    for (const m of this.pseudoMoves(color)) {\n      if (opts.from !== undefined && m.from !== opts.from) continue;\n      this._make(m);\n      if (!this.inCheck(color)) res.push(m);\n      this._unmake();\n    }\n    return res;\n  }\n  // Züge mit SAN\n  moves(opts = {}) {\n    const ms = this.legalMoves(opts);\n    for (const m of ms) m.san = this.toSan(m, ms);\n    return ms;\n  }\n\n  toSan(m, legal = null) {\n    let san;\n    if (m.flags === 'k') san = 'O-O';\n    else if (m.flags === 'q') san = 'O-O-O';\n    else {\n      const t = typeOf(m.piece);\n      if (t === 'p') {\n        san = (m.captured ? FILES[m.from & 7] + 'x' : '') + sqName(m.to);\n        if (m.promotion) san += '=' + m.promotion.toUpperCase();\n      } else {\n        legal = legal || this.legalMoves();\n        const amb = legal.filter((o) => o.to === m.to && o.from !== m.from && o.piece === m.piece);\n        let dis = '';\n        if (amb.length) {\n          const sameFile = amb.some((o) => (o.from & 7) === (m.from & 7));\n          const sameRank = amb.some((o) => (o.from >> 3) === (m.from >> 3));\n          if (!sameFile) dis = FILES[m.from & 7];\n          else if (!sameRank) dis = String((m.from >> 3) + 1);\n          else dis = sqName(m.from);\n        }\n        san = t.toUpperCase() + dis + (m.captured ? 'x' : '') + sqName(m.to);\n      }\n    }\n    this._make(m);\n    if (this.inCheck()) san += this.legalMoves().length ? '+' : '#';\n    this._unmake();\n    return san;\n  }\n\n  // Zug ausführen: SAN-String, UCI-String oder {from,to,promotion}\n  move(input) {\n    const legal = this.legalMoves();\n    let m = null;\n    if (typeof input === 'string') {\n      const uci = input.match(/^([a-h][1-8])([a-h][1-8])([qrbn])?$/);\n      if (uci) input = { from: uci[1], to: uci[2], promotion: uci[3] };\n    }\n    if (typeof input === 'string') {\n      const clean = (s) => s.replace(/[+#?!]/g, '').replace(/^0-0-0$/, 'O-O-O').replace(/^0-0$/, 'O-O');\n      const want = clean(input);\n      for (const c of legal) if (clean(this.toSan(c, legal)) === want) { m = c; break; }\n      if (!m) { // tolerant: z.B. \"Nbd2\" vs \"Nd2\", fehlende Umwandlung\n        const mm = want.match(/^([NBRQK])?([a-h])?([1-8])?x?([a-h][1-8])(=?([QRBN]))?$/i);\n        if (mm) {\n          const to = sqIndex(mm[4]);\n          const cands = legal.filter((c) => c.to === to && (mm[1] ? typeOf(c.piece) === mm[1].toLowerCase() : typeOf(c.piece) === 'p')\n            && (!mm[2] || FILES[c.from & 7] === mm[2]) && (!mm[3] || String((c.from >> 3) + 1) === mm[3])\n            && (!c.promotion || c.promotion === (mm[6] ? mm[6].toLowerCase() : 'q')));\n          if (cands.length === 1) m = cands[0];\n        }\n      }\n    } else if (input) {\n      const from = typeof input.from === 'string' ? sqIndex(input.from) : input.from;\n      const to = typeof input.to === 'string' ? sqIndex(input.to) : input.to;\n      m = legal.find((c) => c.from === from && c.to === to && (!c.promotion || c.promotion === (input.promotion || 'q')));\n    }\n    if (!m) return null;\n    m.san = this.toSan(m, legal);\n    m.uci = sqName(m.from) + sqName(m.to) + (m.promotion || '');\n    m.color = this.turn;\n    m.fenBefore = this.fen();\n    this._make(m);\n    this.historyMoves.push(m);\n    this.repetition.push(this.key());\n    return m;\n  }\n\n  undo() {\n    if (!this.historyMoves.length) return null;\n    this.historyMoves.pop(); this.repetition.pop();\n    return this._unmake();\n  }\n\n  history() { return this.historyMoves.map((m) => m.san); }\n  isCheckmate() { return this.inCheck() && this.legalMoves().length === 0; }\n  isStalemate() { return !this.inCheck() && this.legalMoves().length === 0; }\n  isThreefold() { const k = this.key(); return this.repetition.filter((x) => x === k).length >= 3; }\n  isFifty() { return this.halfmove >= 100; }\n  isInsufficient() {\n    const pcs = [];\n    for (let s = 0; s < 64; s++) { const p = this.board[s]; if (p && typeOf(p) !== 'k') pcs.push([typeOf(p), s]); }\n    if (pcs.length === 0) return true;\n    if (pcs.length === 1 && (pcs[0][0] === 'n' || pcs[0][0] === 'b')) return true;\n    if (pcs.every(([t]) => t === 'b')) { const col = new Set(pcs.map(([, s]) => ((s & 7) + (s >> 3)) % 2)); return col.size === 1; }\n    return false;\n  }\n  // Kann diese Farbe theoretisch noch mattsetzen? (für Zeitüberschreitung)\n  canMate(color) {\n    const pcs = [];\n    for (let s = 0; s < 64; s++) { const p = this.board[s]; if (p && colorOf(p) === color && typeOf(p) !== 'k') pcs.push(typeOf(p)); }\n    if (!pcs.length) return false;\n    if (pcs.length === 1 && (pcs[0] === 'n' || pcs[0] === 'b')) return false;\n    return true;\n  }\n  isDraw() { return this.isStalemate() || this.isInsufficient() || this.isThreefold() || this.isFifty(); }\n  isGameOver() { return this.isCheckmate() || this.isDraw(); }\n  result() {\n    if (this.isCheckmate()) return this.turn === 'w' ? '0-1' : '1-0';\n    if (this.isDraw()) return '1/2-1/2';\n    return '*';\n  }\n\n  material(color) { let s = 0; for (const p of this.board) if (p && colorOf(p) === color) s += VALUE[typeOf(p)]; return s; }\n\n  pgn(headers = {}) {\n    let out = '';\n    const h = { Event: 'Joker Chess', Site: 'joker-chess', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: '?', Black: '?', Result: this.result(), ...headers };\n    if (this.startFen !== START_FEN) { h.SetUp = '1'; h.FEN = this.startFen; }\n    for (const [k, v] of Object.entries(h)) out += `[${k} \"${v}\"]\\n`;\n    out += '\\n';\n    const parts = this.startFen.split(' ');\n    let num = parseInt(parts[5] || '1', 10), white = parts[1] === 'w';\n    let line = '';\n    this.historyMoves.forEach((m, i) => {\n      if (white) line += `${num}. ${m.san} `;\n      else { if (i === 0) line += `${num}... `; line += `${m.san} `; num++; }\n      white = !white;\n    });\n    return out + line + h.Result + '\\n';\n  }\n}\n\n// Hilfsfunktionen\nfunction sanLineToUci(fen, sans) {\n  const c = new Chess(fen); const out = [];\n  for (const s of sans) { const m = c.move(s); if (!m) return null; out.push(m.uci); }\n  return out;\n}\nfunction uciToSan(fen, uci) {\n  const c = new Chess(fen); const m = c.move(uci); return m ? m.san : uci;\n}\nfunction pvToSan(fen, pv, max = 8) {\n  const c = new Chess(fen); const out = [];\n  for (const u of pv.slice(0, max)) { const m = c.move(u); if (!m) break; out.push(m); }\n  return out;\n}\nfunction formatLine(moves, startFen) {\n  const parts = startFen.split(' ');\n  let num = parseInt(parts[5], 10), white = parts[1] === 'w', s = '';\n  moves.forEach((m, i) => {\n    if (white) s += `${num}.${m.san} `; else { if (i === 0) s += `${num}…${m.san} `; else s += `${m.san} `; num++; }\n    white = !white;\n  });\n  return s.trim();\n}\n\nreturn { START_FEN, sqName, sqIndex, fileOf, rankOf, colorOf, typeOf, VALUE, Chess, sanLineToUci, uciToSan, pvToSan, formatLine, KNIGHT_T, KING_T, RAYS };\n})();\n__m[\"mini\"] = (() => {\n// Kleine Alpha-Beta-Engine (Fallback, falls Stockfish nicht lädt; auch für Tests)\nconst { Chess, typeOf, colorOf } = __m[\"chess\"];\nconst V = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };\n// Piece-Square-Tables aus weißer Sicht, Index 0 = a8 (Leserichtung)\nconst PST = {\n  p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],\n  n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],\n  b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],\n  r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],\n  q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],\n  k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20],\n  ke: [-50,-40,-30,-20,-20,-30,-40,-50, -30,-20,-10,0,0,-10,-20,-30, -30,-10,20,30,30,20,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,30,40,40,30,-10,-30, -30,-10,20,30,30,20,-10,-30, -30,-30,0,0,0,0,-30,-30, -50,-30,-30,-30,-30,-30,-30,-50],\n};\nconst pstIdx = (sq, white) => white ? (7 - (sq >> 3)) * 8 + (sq & 7) : (sq >> 3) * 8 + (sq & 7);\n\nfunction evaluate(c) {\n  let s = 0, nonPawn = 0;\n  for (const p of c.board) if (p && 'nbrq'.includes(typeOf(p))) nonPawn += V[typeOf(p)];\n  const endgame = nonPawn <= 2600;\n  for (let sq = 0; sq < 64; sq++) {\n    const p = c.board[sq]; if (!p) continue;\n    const t = typeOf(p), w = colorOf(p) === 'w';\n    const tbl = t === 'k' && endgame ? PST.ke : PST[t];\n    const v = V[t] + tbl[pstIdx(sq, w)];\n    s += w ? v : -v;\n  }\n  return c.turn === 'w' ? s : -s;\n}\n\nconst MATE = 100000;\nfunction search(fen, { depth = 4, movetime = 1500, multipv = 1 } = {}) {\n  const c = new Chess(fen);\n  const t0 = Date.now();\n  let nodes = 0, stop = false;\n  const tt = new Map();\n  const order = (ms, best) => ms.sort((a, b) => {\n    if (best && a.from === best.from && a.to === best.to) return -1;\n    if (best && b.from === best.from && b.to === best.to) return 1;\n    const sa = (a.captured ? 10 * V[typeOf(a.captured)] - V[typeOf(a.piece)] : 0) + (a.promotion ? 800 : 0);\n    const sb = (b.captured ? 10 * V[typeOf(b.captured)] - V[typeOf(b.piece)] : 0) + (b.promotion ? 800 : 0);\n    return sb - sa;\n  });\n  function qs(alpha, beta, d) {\n    nodes++;\n    const stand = evaluate(c);\n    if (stand >= beta) return beta;\n    if (stand > alpha) alpha = stand;\n    if (d > 6) return alpha;\n    const ms = order(c.legalMoves().filter((m) => m.captured || m.promotion));\n    for (const m of ms) {\n      c._make(m); const v = -qs(-beta, -alpha, d + 1); c._unmake();\n      if (v >= beta) return beta;\n      if (v > alpha) alpha = v;\n    }\n    return alpha;\n  }\n  function ab(d, alpha, beta, ply) {\n    if ((nodes & 1023) === 0 && Date.now() - t0 > movetime) stop = true;\n    if (stop) return 0;\n    if (ply > 0 && (c.halfmove >= 100)) return 0;\n    const ms = c.legalMoves();\n    if (!ms.length) return c.inCheck() ? -MATE + ply : 0;\n    if (d <= 0) return qs(alpha, beta, 0);\n    nodes++;\n    const key = c.key();\n    const te = tt.get(key);\n    order(ms, te && te.best);\n    let best = null, bestV = -Infinity;\n    for (const m of ms) {\n      c._make(m);\n      const ext = c.inCheck() ? 1 : 0;\n      const v = -ab(d - 1 + (ply < 6 ? ext : 0), -beta, -alpha, ply + 1);\n      c._unmake();\n      if (stop) return 0;\n      if (v > bestV) { bestV = v; best = m; }\n      if (v > alpha) alpha = v;\n      if (alpha >= beta) break;\n    }\n    tt.set(key, { best });\n    return bestV;\n  }\n  const pvFrom = (first) => {\n    const pv = [first]; const cc = c.clone(); cc._make(first);\n    for (let i = 0; i < 8; i++) { const e = tt.get(cc.key()); if (!e || !e.best) break; const ok = cc.legalMoves().find((m) => m.from === e.best.from && m.to === e.best.to && m.promotion === e.best.promotion); if (!ok) break; pv.push(ok); cc._make(ok); }\n    return pv;\n  };\n  let lines = [];\n  const root = c.legalMoves();\n  if (!root.length) return { lines: [], bestmove: null };\n  for (let d = 1; d <= depth; d++) {\n    const res = [];\n    const prevOrder = lines.map((l) => l.m);\n    root.sort((a, b) => { const ia = prevOrder.indexOf(a), ib = prevOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });\n    for (const m of root) {\n      const vals = res.map((r) => r.v).sort((a, b) => b - a);\n      const kth = vals.length >= multipv ? vals[multipv - 1] : -Infinity;\n      c._make(m);\n      let v = -ab(d - 1, -Infinity, -kth, 1);\n      c._unmake();\n      if (stop) break;\n      if (kth > -Infinity && v <= kth) v = kth - 1; // nur Schranke bekannt\n      res.push({ m, v });\n    }\n    if (stop && d > 1) break;\n    res.sort((a, b) => b.v - a.v);\n    lines = res.map(({ m, v }) => ({ m, v, depth: d }));\n    if (Date.now() - t0 > movetime) break;\n    if (multipv === 1 && lines[0] && Math.abs(lines[0].v) > MATE - 100) break;\n  }\n  const toScore = (v) => Math.abs(v) > MATE - 1000 ? { mate: v > 0 ? Math.ceil((MATE - v) / 2) : -Math.ceil((MATE + v) / 2) } : { cp: v };\n  const uci = (m) => (m ? 'abcdefgh'[m.from & 7] + ((m.from >> 3) + 1) + 'abcdefgh'[m.to & 7] + ((m.to >> 3) + 1) + (m.promotion || '') : null);\n  const out = lines.slice(0, multipv).map((l) => ({ move: uci(l.m), score: toScore(l.v), pv: pvFrom(l.m).map(uci), depth: l.depth }));\n  return { lines: out, bestmove: out[0] && out[0].move, nodes };\n}\n\nreturn { evaluate, search };\n})();\nconst { search } = __m.mini;\nself.onmessage = (e) => { const { id, fen, opts } = e.data; try { self.postMessage({ id, result: search(fen, opts) }); } catch (err) { self.postMessage({ id, error: String(err) }); } };\n";
 // ---- chess.js ----
@@ -943,7 +947,7 @@ const store = {
 
 // ---------- Sound (synthetisch, keine Dateien) ----------
 let actx = null, soundOn = store.get('sound', true);
-function setSound(on) { soundOn = on; store.set('sound', on); }
+function setSound(on) { soundOn = on; store.set('sound', on); setAmbience(ambKind); }
 function isSoundOn() { return soundOn; }
 function ac() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { actx = null; } } return actx; }
 function knock(t0, freq = 180, dur = 0.07, gain = 0.5) {
@@ -1020,7 +1024,70 @@ function fmtClock(ms) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const today = () => Math.floor(Date.now() / 86400000);
 
-return { $, $$, esc, store, setSound, isSoundOn, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, today };
+// ---------- Ambiente (leise Hintergrundgeräusche, synthetisch) ----------
+let amb = null, ambKind = null, ambOn = store.get('ambience', true);
+function isAmbienceOn() { return ambOn; }
+function setAmbienceOn(on) { ambOn = on; store.set('ambience', on); setAmbience(ambKind); }
+function noiseBuffer(a, sec = 3, brown = false) {
+  const len = a.sampleRate * sec, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+  return buf;
+}
+function setAmbience(kind) {
+  ambKind = kind;
+  if (amb) { amb.stop(); amb = null; }
+  if (!kind || !ambOn || !isSoundOn()) return;
+  const a = ac(); if (!a) return;
+  if (a.state === 'suspended') a.resume();
+  const master = a.createGain(); master.gain.value = 0; master.connect(a.destination);
+  master.gain.linearRampToValueAtTime(1, a.currentTime + 2.5);
+  const nodes = [], timers = [];
+  const loopNoise = (brown, filterType, freq, q, gain) => {
+    const src = a.createBufferSource(); src.buffer = noiseBuffer(a, 3, brown); src.loop = true;
+    const f = a.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q;
+    const g = a.createGain(); g.gain.value = gain;
+    src.connect(f).connect(g).connect(master); src.start(); nodes.push(src); return g;
+  };
+  const every = (min, max, fn) => { const tick = () => { fn(); timers.push(setTimeout(tick, min + Math.random() * (max - min))); }; timers.push(setTimeout(tick, min)); };
+  const burst = (dur, freq, gain, type = 'highpass') => {
+    const src = a.createBufferSource(); src.buffer = noiseBuffer(a, dur); const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = a.createGain(); const t = a.currentTime; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(master); src.start(t); src.stop(t + dur);
+  };
+  const chirp = (freq, gain, n = 3) => {
+    for (let k = 0; k < n; k++) {
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + k * 0.07;
+      o.frequency.value = freq; o.type = 'sine'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      o.connect(g).connect(master); o.start(t); o.stop(t + 0.06);
+    }
+  };
+  if (kind === 'fire') {           // Kaminfeuer im Nebenraum
+    loopNoise(true, 'lowpass', 320, 0.7, 0.05);
+    every(70, 420, () => burst(0.02 + Math.random() * 0.04, 1800 + Math.random() * 3000, 0.012 + Math.random() * 0.03));
+    every(2500, 7000, () => burst(0.12, 600, 0.03, 'bandpass'));
+  } else if (kind === 'rain') {    // Regen am Fenster
+    loopNoise(false, 'bandpass', 1400, 0.4, 0.022);
+    loopNoise(true, 'lowpass', 220, 0.7, 0.035);
+    every(120, 700, () => burst(0.015, 3500 + Math.random() * 3000, 0.008 + Math.random() * 0.012));
+  } else if (kind === 'pond') {    // Grillen & ferne Frösche
+    loopNoise(true, 'lowpass', 300, 0.7, 0.015);
+    every(900, 2600, () => chirp(4200 + Math.random() * 500, 0.006 + Math.random() * 0.006, 2 + Math.floor(Math.random() * 3)));
+    every(5000, 13000, () => {
+      const o = a.createOscillator(), lfo = a.createOscillator(), lg = a.createGain(), g = a.createGain(), f = a.createBiquadFilter(), t = a.currentTime;
+      o.type = 'sawtooth'; o.frequency.value = 95 + Math.random() * 40; lfo.frequency.value = 30; lg.gain.value = 25; f.type = 'lowpass'; f.frequency.value = 500;
+      lfo.connect(lg).connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.018, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(f).connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + 0.4); lfo.stop(t + 0.4);
+    });
+  } else if (kind === 'hall') {    // ruhiger großer Raum
+    loopNoise(true, 'lowpass', 180, 0.7, 0.025);
+    loopNoise(false, 'bandpass', 500, 0.3, 0.004);
+  }
+  amb = { stop() { timers.forEach(clearTimeout); try { master.gain.cancelScheduledValues(a.currentTime); master.gain.setValueAtTime(master.gain.value, a.currentTime); master.gain.linearRampToValueAtTime(0, a.currentTime + 0.6); } catch { /* egal */ } setTimeout(() => { nodes.forEach((n) => { try { n.stop(); } catch { /* egal */ } }); master.disconnect(); }, 700); } };
+}
+
+return { $, $$, esc, store, setSound, isSoundOn, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, today, isAmbienceOn, setAmbienceOn, setAmbience };
 })();
 // ---- openings.js ----
 __m["openings"] = (() => {
@@ -1864,7 +1931,7 @@ const THEMES = [
       board: { type: 'wood', light: ['#e9cf9f', '#b88d55'], dark: ['#7b4a28', '#3e200c'] },
       pieces: { w: 0xf3e6cc, b: 0x2b1e17, rough: [0.38, 0.3], metal: 0, felt: 0x1f4d2b },
       light: { spot: 0xffd9a8, spotI: 3.2, hemiSky: 0xffe7c4, hemiGround: 0x1a1210, hemiI: 0.55, rim: 0x9db8ff },
-      shade: 0x1f3a2a, decor: { shelf: true, window: true, fireflies: false, lanterns: false, columns: false },
+      shade: 0x1f3a2a, decor: { shelf: true, window: true, fireflies: false, lanterns: false, columns: false, dust: true, beam: 0.13, candle: true, tea: true, rain: true, mist: false }, bloom: 0.45, ambience: 'fire',
     },
     css: {},
   },
@@ -1877,7 +1944,7 @@ const THEMES = [
       board: { type: 'flat', light: ['#eeeed2', '#e2e2c4'], dark: ['#769656', '#6a8a4c'] },
       pieces: { w: 0xfafaf5, b: 0x26262a, rough: [0.45, 0.4], metal: 0, felt: 0x2c2c2c },
       light: { spot: 0xffffff, spotI: 2.0, hemiSky: 0xffffff, hemiGround: 0x9aa3ad, hemiI: 1.25, rim: 0xffffff },
-      shade: 0xe8ebef, decor: { shelf: false, window: true, fireflies: false, lanterns: false, columns: false },
+      shade: 0xe8ebef, decor: { shelf: false, window: true, fireflies: false, lanterns: false, columns: false, dust: false, beam: 0, candle: false, tea: true, rain: false, mist: false }, bloom: 0.08, ambience: 'hall',
     },
     css: { '--bg': '#eef0f3', '--panel': 'rgba(255,255,255,.94)', '--line': 'rgba(20,30,40,.12)', '--line2': 'rgba(20,30,40,.3)', '--ink': '#1b1f24', '--muted': '#5f6b78', '--green': '#2f7d3a', '--green2': '#2f7d3a', '--gold': '#b7791f', '--red': '#d33a2c', '--blue': '#2f6fd6',
       '--card': '#f3f5f7', '--card2': '#ffffff', '--card3': '#e8ecf0', '--btn': '#ffffff', '--chip': '#e3e8ed', '--edge': '#c5ccd4', '--hdr': 'rgba(238,240,243,.92)', '--tb': 'rgba(255,255,255,.9)', '--hud': 'rgba(255,255,255,.92)', '--soft': '#3d4752',
@@ -1892,7 +1959,7 @@ const THEMES = [
       board: { type: 'marble', light: ['#d9ead0', '#a9c79d'], dark: ['#3f6b52', '#21402f'] },
       pieces: { w: 0xf2ecd2, b: 0x1f3b2e, rough: [0.35, 0.25], metal: 0, felt: 0x5a3e1b },
       light: { spot: 0xffe28a, spotI: 2.8, hemiSky: 0xb8f0c8, hemiGround: 0x0a1f18, hemiI: 0.6, rim: 0x7fffd4 },
-      shade: 0x8a6d3d, decor: { shelf: false, window: false, fireflies: true, lanterns: true, columns: false },
+      shade: 0x8a6d3d, decor: { shelf: false, window: false, fireflies: true, lanterns: true, columns: false, dust: false, beam: 0.1, candle: true, tea: true, rain: false, mist: true }, bloom: 0.7, ambience: 'pond',
     },
     css: { '--bg': '#0b1f1a', '--panel': 'rgba(12,38,31,.92)', '--line': 'rgba(190,240,200,.12)', '--line2': 'rgba(190,240,200,.35)', '--ink': '#eaf6e6', '--muted': '#8fb3a1', '--green': '#b5e48c', '--green2': '#3c9a5f', '--gold': '#ffd166',
       '--card': '#123329', '--card2': '#0e2a22', '--card3': '#184034', '--btn': '#163a2f', '--chip': '#1f4a3c', '--edge': '#2f6553', '--hdr': 'rgba(6,22,18,.85)', '--tb': 'rgba(16,46,38,.8)', '--hud': 'rgba(10,34,28,.88)', '--soft': '#cfe8d6', '--greenbg': '#1d4a32', '--vig': 'rgba(0,10,8,.55)' },
@@ -1906,7 +1973,7 @@ const THEMES = [
       board: { type: 'marble', light: ['#f2f0ea', '#c9c4b8'], dark: ['#3a3a42', '#16161a'] },
       pieces: { w: 0xf6f1e4, b: 0x111114, rough: [0.18, 0.12], metal: 0.05, felt: 0x5c1a1a },
       light: { spot: 0xfff4e0, spotI: 3.0, hemiSky: 0xfff6e8, hemiGround: 0x141418, hemiI: 0.5, rim: 0xd4af37 },
-      shade: 0xb8942e, decor: { shelf: false, window: false, fireflies: false, lanterns: false, columns: true },
+      shade: 0xb8942e, decor: { shelf: false, window: false, fireflies: false, lanterns: false, columns: true, dust: true, beam: 0.16, candle: true, tea: false, rain: false, mist: false }, bloom: 0.5, ambience: 'hall',
     },
     css: { '--bg': '#121215', '--panel': 'rgba(24,24,28,.93)', '--line': 'rgba(212,175,55,.16)', '--line2': 'rgba(212,175,55,.45)', '--ink': '#f2efe8', '--muted': '#9c978c', '--green': '#7ed36f', '--green2': '#a3832a', '--gold': '#d4af37',
       '--card': '#1e1e23', '--card2': '#18181c', '--card3': '#26262c', '--btn': '#222228', '--chip': '#2e2e35', '--edge': '#4a4537', '--hdr': 'rgba(10,10,12,.88)', '--tb': 'rgba(30,30,36,.8)', '--hud': 'rgba(20,20,24,.9)', '--soft': '#d9d3c4', '--greenbg': '#2a2617' },
@@ -1920,7 +1987,7 @@ const THEMES = [
       board: { type: 'wood', light: ['#cfd9ea', '#a9b7d0'], dark: ['#4a5d86', '#2b3a5e'] },
       pieces: { w: 0xe6ecf5, b: 0x1b2340, rough: [0.25, 0.22], metal: 0.25, felt: 0x2a2f55 },
       light: { spot: 0xc9dcff, spotI: 2.6, hemiSky: 0x9fb6ff, hemiGround: 0x070a18, hemiI: 0.7, rim: 0xffd27a },
-      shade: 0x26305a, decor: { shelf: true, window: true, fireflies: false, lanterns: false, columns: false },
+      shade: 0x26305a, decor: { shelf: true, window: true, fireflies: false, lanterns: false, columns: false, dust: true, beam: 0.11, candle: true, tea: true, rain: true, mist: false }, bloom: 0.55, ambience: 'rain',
     },
     css: { '--bg': '#0a0f22', '--panel': 'rgba(16,22,48,.92)', '--line': 'rgba(170,195,255,.14)', '--line2': 'rgba(170,195,255,.4)', '--ink': '#e8eeff', '--muted': '#8e9cc4', '--green': '#7ed3a8', '--green2': '#3b5fd6', '--gold': '#ffd27a',
       '--card': '#141c3c', '--card2': '#10173a', '--card3': '#1b2550', '--btn': '#172046', '--chip': '#212c5a', '--edge': '#33407a', '--hdr': 'rgba(6,9,24,.86)', '--tb': 'rgba(20,28,62,.8)', '--hud': 'rgba(14,20,46,.9)', '--soft': '#cdd8f5', '--greenbg': '#1c2a5a' },
@@ -2221,6 +2288,157 @@ class Frog {
 
 return { Frog };
 })();
+// ---- atmos.js ----
+__m["atmos"] = (() => {
+// Atmosphäre: Lichtkegel mit Staub, Kerze, Tee mit Dampf, Regen am Fenster, Nebel, Lampenschwingen
+
+function softDot(size = 64, inner = 'rgba(255,255,255,1)') {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gr.addColorStop(0, inner); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function beamTex() {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 256;
+  const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
+  return new THREE.CanvasTexture(c);
+}
+function rainTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+  const g = c.getContext('2d'); g.clearRect(0, 0, 256, 512);
+  for (let i = 0; i < 140; i++) {
+    const x = Math.random() * 256, y = Math.random() * 512, l = 8 + Math.random() * 26;
+    g.strokeStyle = `rgba(200,220,255,${0.15 + Math.random() * 0.35})`; g.lineWidth = 0.6 + Math.random();
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x - l * 0.12, y + l); g.stroke();
+  }
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(220,235,255,0.35)'; g.beginPath(); g.arc(Math.random() * 256, Math.random() * 512, 1 + Math.random() * 2, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function mistTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random() * 512, y = 30 + Math.random() * 70, r = 20 + Math.random() * 60;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 128);
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t;
+}
+
+class Atmosphere {
+  constructor(scene, refs) {
+    this.scene = scene; this.refs = refs; // refs: { lampParts: [meshes], spot, win }
+    const root = this.root = new THREE.Group(); scene.add(root);
+    const dot = softDot();
+
+    // Lichtkegel unter der Lampe
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 7.2, 16, 48, 1, true),
+      new THREE.MeshBasicMaterial({ map: beamTex(), color: 0xffd9a8, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.beam.position.set(0, 8.4, 2); this.beam.renderOrder = 5; root.add(this.beam);
+
+    // Staub im Licht
+    const N = 320; const pos = new Float32Array(N * 3); this.dustSeed = [];
+    for (let i = 0; i < N; i++) {
+      const a = Math.random() * Math.PI * 2, y = 0.6 + Math.random() * 14, rad = Math.random() * (0.8 + (16 - y) * 0.38);
+      pos[i * 3] = Math.cos(a) * rad; pos[i * 3 + 1] = y; pos[i * 3 + 2] = 2 + Math.sin(a) * rad;
+      this.dustSeed.push({ x: pos[i * 3], z: pos[i * 3 + 2], ph: Math.random() * 6.28, sp: 0.05 + Math.random() * 0.12 });
+    }
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: dot, size: 0.09, color: 0xffe2b8, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+    root.add(this.dust);
+
+    // Kerze (links hinten auf dem Tisch)
+    const candle = this.candle = new THREE.Group(); candle.position.set(-8.7, 0, -4.4); root.add(candle);
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.9, roughness: 0.3 });
+    const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.18, 32), brass); holder.position.y = 0.09; holder.castShadow = true; candle.add(holder);
+    const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 1.6, 24), new THREE.MeshStandardMaterial({ color: 0xf5ead2, roughness: 0.7, emissive: 0x3a2200, emissiveIntensity: 0.25 }));
+    wax.position.y = 0.98; wax.castShadow = true; candle.add(wax);
+    const wick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.14), new THREE.MeshBasicMaterial({ color: 0x111111 })); wick.position.y = 1.84; candle.add(wick);
+    this.flame = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffc35c }));
+    this.flame.scale.set(1, 2.4, 1); this.flame.position.y = 2.05; candle.add(this.flame);
+    this.flameCore = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff6d8 })); this.flameCore.scale.set(1, 2, 1); this.flameCore.position.y = 1.98; candle.add(this.flameCore);
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffa040, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.glow.scale.set(1.6, 1.6, 1); this.glow.position.y = 2.05; candle.add(this.glow);
+    this.candleLight = new THREE.PointLight(0xff9a3c, 7, 16, 2); this.candleLight.position.y = 2.3; candle.add(this.candleLight);
+
+    // Tee für den Professor (rechts hinten)
+    const tea = this.tea = new THREE.Group(); tea.position.set(8.6, 0, -4.3); root.add(tea);
+    const china = new THREE.MeshPhysicalMaterial({ color: 0xf7f3ea, roughness: 0.25, clearcoat: 0.8 });
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.7, 0.08, 40), china); saucer.position.y = 0.04; saucer.castShadow = true; tea.add(saucer);
+    const pts = [[0.001, 0], [0.32, 0], [0.38, 0.06], [0.52, 0.4], [0.62, 0.8], [0.58, 0.8], [0.48, 0.42], [0.001, 0.38]].map(([x, y]) => new THREE.Vector2(x, y));
+    const cup = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), china); cup.position.y = 0.08; cup.castShadow = true; tea.add(cup);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 10, 20, Math.PI * 1.3), china); handle.position.set(0.62, 0.5, 0); handle.rotation.z = -Math.PI * 0.65; tea.add(handle);
+    const liquid = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshStandardMaterial({ color: 0x7a3d12, roughness: 0.15 })); liquid.rotation.x = -Math.PI / 2; liquid.position.y = 0.8; tea.add(liquid);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.02, 6, 40), new THREE.MeshStandardMaterial({ color: 0x3c8f3a })); band.rotation.x = Math.PI / 2; band.position.y = 0.7; tea.add(band);
+    this.steam = [];
+    for (let i = 0; i < 5; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+      s.position.y = 0.9; tea.add(s); this.steam.push({ s, ph: i / 5 });
+    }
+
+    // Regen am Fenster
+    this.rainTex = rainTex(); this.rainTex.repeat.set(2, 2);
+    this.rain = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 11.6), new THREE.MeshBasicMaterial({ map: this.rainTex, transparent: true, opacity: 0.8, depthWrite: false }));
+    if (refs.win) { this.rain.position.set(0, 0, 0.05); refs.win.add(this.rain); }
+
+    // Nebel (Teich)
+    this.mistTex = mistTex();
+    this.mist = new THREE.Group(); root.add(this.mist);
+    for (const [y, z, sc] of [[1.2, -12, 1], [3.5, -18, 1.4], [-1.5, -9, 0.8]]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(70 * sc, 9 * sc), new THREE.MeshBasicMaterial({ map: this.mistTex.clone(), color: 0xcfeee0, transparent: true, opacity: 0.55, depthWrite: false }));
+      m.material.map.needsUpdate = true; m.position.set(0, y, z); this.mist.add(m);
+    }
+  }
+
+  apply(T) {
+    const d = T.decor;
+    this.dust.visible = !!d.dust; this.dust.material.color.set(T.light.spot);
+    this.beam.visible = !!d.beam; this.beam.material.opacity = d.beam || 0; this.beam.material.color.set(T.light.spot);
+    this.candle.visible = !!d.candle; this.candleLight.visible = !!d.candle;
+    this.tea.visible = !!d.tea;
+    this.rain.visible = !!d.rain;
+    this.mist.visible = !!d.mist;
+  }
+
+  update(t, dt) {
+    // Lampe schwingt ganz leicht
+    const sway = Math.sin(t * 0.45) * 0.07, swayZ = Math.cos(t * 0.33) * 0.05;
+    for (const m of this.refs.lampParts) { m.position.x = sway * (m.userData.k || 1); m.position.z = 2 + swayZ * (m.userData.k || 1); }
+    if (this.refs.spot) { this.refs.spot.position.x = sway; this.refs.spot.position.z = 2 + swayZ; }
+    this.beam.position.x = sway * 0.6;
+    if (this.dust.visible) {
+      const a = this.dust.geometry.attributes.position;
+      for (let i = 0; i < this.dustSeed.length; i++) {
+        const s = this.dustSeed[i];
+        let y = a.array[i * 3 + 1] + s.sp * dt; if (y > 14.5) y = 0.6;
+        a.array[i * 3] = s.x + Math.sin(t * 0.3 + s.ph) * 0.35; a.array[i * 3 + 1] = y; a.array[i * 3 + 2] = s.z + Math.cos(t * 0.25 + s.ph) * 0.35;
+      }
+      a.needsUpdate = true;
+      this.dust.material.opacity = 0.55 + Math.sin(t * 0.7) * 0.1;
+    }
+    if (this.candle.visible) {
+      const n = Math.sin(t * 13) * 0.5 + Math.sin(t * 7.3 + 1) * 0.3 + Math.sin(t * 23.1) * 0.2;
+      this.flame.scale.set(1 + n * 0.08, 2.4 + n * 0.35, 1 + n * 0.08);
+      this.flame.position.x = Math.sin(t * 2.7) * 0.02;
+      this.candleLight.intensity = 7 + n * 1.6;
+      this.glow.material.opacity = 0.5 + n * 0.1;
+    }
+    if (this.tea.visible) for (const st of this.steam) {
+      const k = (t * 0.22 + st.ph) % 1;
+      st.s.position.set(Math.sin((k + st.ph) * 6) * 0.18, 0.9 + k * 2.4, Math.cos((k + st.ph) * 5) * 0.1);
+      const sc = 0.35 + k * 1.1; st.s.scale.set(sc, sc, 1);
+      st.s.material.opacity = Math.sin(k * Math.PI) * 0.22;
+    }
+    if (this.rain.visible) this.rainTex.offset.y = (this.rainTex.offset.y + dt * 0.55) % 1;
+    if (this.mist.visible) this.mist.children.forEach((m, i) => { m.material.map.offset.x = (t * (0.006 + i * 0.004)) % 1; });
+  }
+}
+
+return { Atmosphere };
+})();
 // ---- scene.js ----
 __m["scene"] = (() => {
 // 3D-Szene: Tisch, Brett, Figuren, Schachuhr, Hilfe-Knopf, Professor Quak (Frosch)
@@ -2228,6 +2446,11 @@ __m["scene"] = (() => {
 
 
 const { Frog } = __m["frog"];
+const { Atmosphere } = __m["atmos"];
+
+
+
+
 const BOARD_Y = 0.32;            // Oberkante der Felder
 const sqX = (sq) => (sq & 7) - 3.5;
 const sqZ = (sq) => 3.5 - (sq >> 3);
@@ -2371,6 +2594,13 @@ class Table3D {
     this.rig = new THREE.Group(); scene.add(this.rig);
     this._buildClock();
     this._buildHelpButton();
+    this.atmos = new Atmosphere(scene, { lampParts: this.lampParts, spot: this.spot, win: this.win });
+    try {
+      const comp = this.composer = new EffectComposer(r);
+      comp.addPass(new RenderPass(scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.45, 0.55, 0.82);
+      comp.addPass(this.bloom); comp.addPass(new OutputPass());
+    } catch (e) { this.composer = null; }
     this._buildFrog();
     this._buildHuman();
     scene.add(this.arrowsGroup);
@@ -2402,6 +2632,7 @@ class Table3D {
   resize() {
     const W = this.container.clientWidth, H = this.container.clientHeight;
     this.renderer.setSize(W, H); this.camera.aspect = W / H;
+    if (this.composer) { this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); this.composer.setSize(W, H); }
     // Auf schmalen Bildschirmen weiter weg
     this.camera.fov = W / H < 0.8 ? 66 : W / H < 1.15 ? 54 : 48;
     this.camera.updateProjectionMatrix();
@@ -2412,11 +2643,11 @@ class Table3D {
     floor.rotation.x = -Math.PI / 2; floor.position.y = -7.5; floor.receiveShadow = true; this.scene.add(floor);
     // Pendelleuchte
     const shade = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.4, 48, 1, true), this.shadeMat = new THREE.MeshStandardMaterial({ color: 0x1f3a2a, metalness: 0.6, roughness: 0.35, side: THREE.DoubleSide }));
-    shade.position.set(0, 17.2, 2); this.scene.add(shade);
+    shade.position.set(0, 17.2, 2); this.scene.add(shade); this.lampParts = [shade];
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
-    bulb.position.set(0, 16.5, 2); this.scene.add(bulb);
+    bulb.position.set(0, 16.5, 2); this.scene.add(bulb); this.lampParts.push(bulb);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 12), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-    cord.position.set(0, 23.8, 2); this.scene.add(cord);
+    cord.position.set(0, 23.8, 2); this.scene.add(cord); cord.userData.k = 0.5; this.lampParts.push(cord);
     // Hintergrund: Bücherregal-Silhouetten & Fenster mit Mond (Atmosphäre)
     const shelfMat = new THREE.MeshStandardMaterial({ color: 0x24170f, roughness: 0.9 });
     const shelf = new THREE.Group();
@@ -2628,6 +2859,8 @@ class Table3D {
     this.rimLight.color.set(L.rim);
     this.shadeMat.color.set(T.shade);
     this.shelf.visible = T.decor.shelf; this.win.visible = T.decor.window;
+    this.atmos.apply(T);
+    if (this.bloom) this.bloom.strength = T.bloom ?? 0.4;
     this.fireflies.visible = T.decor.fireflies; this.lanterns.visible = T.decor.lanterns; this.columns.visible = T.decor.columns;
   }
 
@@ -3050,8 +3283,10 @@ class Table3D {
     });
     if (this.fireflies && this.fireflies.visible) for (const f of this.fireflies.children) { const u = f.userData; f.position.set(u.base.x + Math.sin(t * u.sp + u.ph) * 0.8, u.base.y + Math.sin(t * u.sp * 1.3 + u.ph) * 0.5, u.base.z + Math.cos(t * u.sp + u.ph) * 0.6); f.material.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 2 * u.sp + u.ph)); }
     if (this.frog.visible) this.frogObj.update(t, this.camera);
+    const dt = Math.min(0.05, t - (this._lastT || t)); this._lastT = t;
+    this.atmos.update(t, dt);
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.cb.onFrame) this.cb.onFrame();
   }
 }
@@ -3804,7 +4039,7 @@ const { Table3D } = __m["scene"];
 const { identifyOpening, bookMoves } = __m["openings"];
 const { moveMotifs, imbalanceReport, classify, moveLoss, moveAccuracy, explainMistake, describeMove, fig, hanging, diagnoseMistake, GAP_TAGS } = __m["coach"];
 const { Net } = __m["net"];
-const { $, $$, esc, store, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, setSound, isSoundOn, today } = __m["ui"];
+const { $, $$, esc, store, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, setSound, isSoundOn, today, setAmbience, isAmbienceOn, setAmbienceOn } = __m["ui"];
 const { initLearn } = __m["learn"];
 const { THEMES, themeById } = __m["themes"];
 const LEVELS = [
@@ -4736,6 +4971,8 @@ function startOnlineRematch() {
 
 // ======================= Bedienung =======================
 function bindUi() {
+  const startAudio = () => { if (S.audioReady) return; S.audioReady = true; setAmbience(themeById(S.theme).scene.ambience); };
+  window.addEventListener('pointerdown', startAudio, { once: true }); window.addEventListener('keydown', startAudio, { once: true });
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]'); if (a) { act(a.dataset.act, a); return; }
     const nav = e.target.closest('[data-nav]');
@@ -4780,6 +5017,7 @@ function applyTheme(id, save = true) {
   root.colorScheme = T.css['color-scheme'] || 'dark';
   scene.applyTheme(T.scene);
   S.theme = T.id;
+  if (S.audioReady) setAmbience(T.scene.ambience);
   if (save) store.set('theme', T.id);
 }
 function openThemes() {
@@ -4796,7 +5034,8 @@ function openThemes() {
       </div>
       <div class="tinfo"><b>${t.name}</b><span>${t.desc}</span></div></button>`;
   }).join('');
-  const { card } = modal(`<h2>Design wählen</h2><p class="muted small">Klick probiert das Design sofort am Tisch aus – Raum, Brett, Figuren, Licht und Menüs. Die Wahl wird gespeichert.</p><div class="themes">${cards}</div>`, { wide: true });
+  const { card } = modal(`<h2>Design wählen</h2><p class="muted small">Klick probiert das Design sofort am Tisch aus – Raum, Brett, Figuren, Licht, Menüs und Geräuschkulisse. Die Wahl wird gespeichert.</p><div class="themes">${cards}</div><label class="chk"><input type="checkbox" id="ambChk" ${isAmbienceOn() ? 'checked' : ''}> Ambiente-Geräusche (Kaminknistern, Regen, Grillen …)</label>`, { wide: true });
+  $('#ambChk', card).onchange = (e) => setAmbienceOn(e.target.checked);
   $$('.tcard', card).forEach((b) => (b.onclick = () => { applyTheme(b.dataset.theme); $$('.tcard', card).forEach((x) => x.classList.toggle('on', x === b)); toast('Design: ' + themeById(b.dataset.theme).name, 1400); }));
 }
 function cycleView() { const order = ['seat', 'top', 'low']; const v = order[(order.indexOf(scene.view || 'seat') + 1) % 3]; scene.setView(v); toast({ seat: 'Ansicht: Am Tisch', top: 'Ansicht: Von oben', low: 'Ansicht: Tief' }[v], 1200); }

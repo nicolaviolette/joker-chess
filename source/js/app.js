@@ -5,7 +5,7 @@ import { Table3D } from './scene.js';
 import { identifyOpening, bookMoves } from './openings.js';
 import { moveMotifs, imbalanceReport, classify, moveLoss, moveAccuracy, explainMistake, describeMove, fig, hanging, diagnoseMistake, GAP_TAGS } from './coach.js';
 import { Net } from './net.js';
-import { $, $$, esc, store, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, setSound, isSoundOn, today } from './ui.js';
+import { $, $$, esc, store, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, setSound, isSoundOn, today, setAmbience, isAmbienceOn, setAmbienceOn } from './ui.js';
 import { initLearn } from './learn.js';
 import { THEMES, themeById } from './themes.js';
 
@@ -938,6 +938,8 @@ function startOnlineRematch() {
 
 // ======================= Bedienung =======================
 function bindUi() {
+  const startAudio = () => { if (S.audioReady) return; S.audioReady = true; setAmbience(themeById(S.theme).scene.ambience); };
+  window.addEventListener('pointerdown', startAudio, { once: true }); window.addEventListener('keydown', startAudio, { once: true });
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]'); if (a) { act(a.dataset.act, a); return; }
     const nav = e.target.closest('[data-nav]');
@@ -982,6 +984,7 @@ function applyTheme(id, save = true) {
   root.colorScheme = T.css['color-scheme'] || 'dark';
   scene.applyTheme(T.scene);
   S.theme = T.id;
+  if (S.audioReady) setAmbience(T.scene.ambience);
   if (save) store.set('theme', T.id);
 }
 function openThemes() {
@@ -998,7 +1001,8 @@ function openThemes() {
       </div>
       <div class="tinfo"><b>${t.name}</b><span>${t.desc}</span></div></button>`;
   }).join('');
-  const { card } = modal(`<h2>Design wählen</h2><p class="muted small">Klick probiert das Design sofort am Tisch aus – Raum, Brett, Figuren, Licht und Menüs. Die Wahl wird gespeichert.</p><div class="themes">${cards}</div>`, { wide: true });
+  const { card } = modal(`<h2>Design wählen</h2><p class="muted small">Klick probiert das Design sofort am Tisch aus – Raum, Brett, Figuren, Licht, Menüs und Geräuschkulisse. Die Wahl wird gespeichert.</p><div class="themes">${cards}</div><label class="chk"><input type="checkbox" id="ambChk" ${isAmbienceOn() ? 'checked' : ''}> Ambiente-Geräusche (Kaminknistern, Regen, Grillen …)</label>`, { wide: true });
+  $('#ambChk', card).onchange = (e) => setAmbienceOn(e.target.checked);
   $$('.tcard', card).forEach((b) => (b.onclick = () => { applyTheme(b.dataset.theme); $$('.tcard', card).forEach((x) => x.classList.toggle('on', x === b)); toast('Design: ' + themeById(b.dataset.theme).name, 1400); }));
 }
 function cycleView() { const order = ['seat', 'top', 'low']; const v = order[(order.indexOf(scene.view || 'seat') + 1) % 3]; scene.setView(v); toast({ seat: 'Ansicht: Am Tisch', top: 'Ansicht: Von oben', low: 'Ansicht: Tief' }[v], 1200); }
