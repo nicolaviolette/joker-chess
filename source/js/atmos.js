@@ -11,7 +11,7 @@ function softDot(size = 64, inner = 'rgba(255,255,255,1)') {
 function beamTex() {
   const c = document.createElement('canvas'); c.width = 8; c.height = 256;
   const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.3)'); gr.addColorStop(0.85, 'rgba(255,255,255,0.03)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 8, 256);
   return new THREE.CanvasTexture(c);
 }
@@ -44,9 +44,12 @@ export class Atmosphere {
     const dot = softDot();
 
     // Lichtkegel unter der Lampe
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 7.2, 16, 48, 1, true),
-      new THREE.MeshBasicMaterial({ map: beamTex(), color: 0xffd9a8, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    this.beam.position.set(0, 8.4, 2); this.beam.renderOrder = 5; root.add(this.beam);
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 5.2, 11, 48, 1, true),
+      new THREE.MeshBasicMaterial({ map: beamTex(), color: 0xffd9a8, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.beam.position.set(0, 10.9, 2); this.beam.renderOrder = 5; root.add(this.beam);
+    // Lichthof um die Glühbirne
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffd9a8, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.halo.scale.set(4.5, 4.5, 1); this.halo.position.set(0, 16.4, 2); root.add(this.halo);
 
     // Staub im Licht
     const N = 320; const pos = new Float32Array(N * 3); this.dustSeed = [];
@@ -56,7 +59,7 @@ export class Atmosphere {
       this.dustSeed.push({ x: pos[i * 3], z: pos[i * 3 + 2], ph: Math.random() * 6.28, sp: 0.05 + Math.random() * 0.12 });
     }
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: dot, size: 0.09, color: 0xffe2b8, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+    this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: dot, size: 0.07, color: 0xffe2b8, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
     root.add(this.dust);
 
     // Kerze (links hinten auf dem Tisch)
@@ -105,7 +108,8 @@ export class Atmosphere {
   apply(T) {
     const d = T.decor;
     this.dust.visible = !!d.dust; this.dust.material.color.set(T.light.spot);
-    this.beam.visible = !!d.beam; this.beam.material.opacity = d.beam || 0; this.beam.material.color.set(T.light.spot);
+    this.beam.visible = !!d.beam; this.beam.material.opacity = (d.beam || 0) * 0.75; this.beam.material.color.set(T.light.spot);
+    this.halo.material.color.set(T.light.spot); this.halo.material.opacity = d.beam ? 0.75 : 0.35;
     this.candle.visible = !!d.candle; this.candleLight.visible = !!d.candle;
     this.tea.visible = !!d.tea;
     this.rain.visible = !!d.rain;
@@ -117,7 +121,7 @@ export class Atmosphere {
     const sway = Math.sin(t * 0.45) * 0.07, swayZ = Math.cos(t * 0.33) * 0.05;
     for (const m of this.refs.lampParts) { m.position.x = sway * (m.userData.k || 1); m.position.z = 2 + swayZ * (m.userData.k || 1); }
     if (this.refs.spot) { this.refs.spot.position.x = sway; this.refs.spot.position.z = 2 + swayZ; }
-    this.beam.position.x = sway * 0.6;
+    this.beam.position.x = sway * 0.6; this.halo.position.x = sway; this.halo.position.z = 2 + swayZ;
     if (this.dust.visible) {
       const a = this.dust.geometry.attributes.position;
       for (let i = 0; i < this.dustSeed.length; i++) {
@@ -126,7 +130,7 @@ export class Atmosphere {
         a.array[i * 3] = s.x + Math.sin(t * 0.3 + s.ph) * 0.35; a.array[i * 3 + 1] = y; a.array[i * 3 + 2] = s.z + Math.cos(t * 0.25 + s.ph) * 0.35;
       }
       a.needsUpdate = true;
-      this.dust.material.opacity = 0.55 + Math.sin(t * 0.7) * 0.1;
+      this.dust.material.opacity = 0.45 + Math.sin(t * 0.7) * 0.1;
     }
     if (this.candle.visible) {
       const n = Math.sin(t * 13) * 0.5 + Math.sin(t * 7.3 + 1) * 0.3 + Math.sin(t * 23.1) * 0.2;

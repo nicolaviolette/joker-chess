@@ -4,10 +4,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Frog } from './frog.js';
 import { Atmosphere } from './atmos.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const BOARD_Y = 0.32;            // Oberkante der Felder
 const sqX = (sq) => (sq & 7) - 3.5;
@@ -153,12 +149,7 @@ export class Table3D {
     this._buildClock();
     this._buildHelpButton();
     this.atmos = new Atmosphere(scene, { lampParts: this.lampParts, spot: this.spot, win: this.win });
-    try {
-      const comp = this.composer = new EffectComposer(r);
-      comp.addPass(new RenderPass(scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.45, 0.55, 0.82);
-      comp.addPass(this.bloom); comp.addPass(new OutputPass());
-    } catch (e) { this.composer = null; }
+    this.composer = null; // Bloom bewusst aus: Lesbarkeit des Bretts geht vor
     this._buildFrog();
     this._buildHuman();
     scene.add(this.arrowsGroup);
@@ -243,7 +234,9 @@ export class Table3D {
       const l = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 16), new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff8c1a, emissiveIntensity: 1.4, roughness: 0.8 }));
       l.scale.set(1, 1.25, 1); l.position.set(x * 0.85, 5.2, -6.5);
       const s = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 10), new THREE.MeshBasicMaterial({ color: 0x111111 })); s.position.set(x * 0.85, 11.3, -6.5);
-      this.lanterns.add(l, s);
+      const lh = new THREE.Sprite(new THREE.SpriteMaterial({ map: this._soft || (this._soft = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })()), color: 0xffa040, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+      lh.scale.set(4, 4, 1); lh.position.copy(l.position);
+      this.lanterns.add(l, s, lh);
     }
     this.scene.add(this.lanterns);
     // Säulen
@@ -418,7 +411,6 @@ export class Table3D {
     this.shadeMat.color.set(T.shade);
     this.shelf.visible = T.decor.shelf; this.win.visible = T.decor.window;
     this.atmos.apply(T);
-    if (this.bloom) this.bloom.strength = T.bloom ?? 0.4;
     this.fireflies.visible = T.decor.fireflies; this.lanterns.visible = T.decor.lanterns; this.columns.visible = T.decor.columns;
   }
 
