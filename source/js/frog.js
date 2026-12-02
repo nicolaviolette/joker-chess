@@ -42,8 +42,9 @@ export class Frog {
     mesh(S(1.15), belly, body, [0, 1.2, 0.92], [1.0, 1.05, 0.5]);
     // Fliege
     const bowM = new THREE.MeshStandardMaterial({ color: 0xe0405a, roughness: 0.5 });
-    for (const sx of [-1, 1]) { const c = mesh(new THREE.ConeGeometry(0.26, 0.48, 16), bowM, body, [sx * 0.24, 2.42, 1.25]); c.rotation.z = sx * Math.PI / 2; }
-    mesh(S(0.12), bowM, body, [0, 2.42, 1.33]);
+    this.bowG = new THREE.Group(); body.add(this.bowG);
+    for (const sx of [-1, 1]) { const c = mesh(new THREE.ConeGeometry(0.26, 0.48, 16), bowM, this.bowG, [sx * 0.24, 2.42, 1.25]); c.rotation.z = sx * Math.PI / 2; }
+    mesh(S(0.12), bowM, this.bowG, [0, 2.42, 1.33]);
 
     // Kopf (Pivot am Hals)
     const head = this.head = new THREE.Group(); head.position.y = 2.5; body.add(head);
@@ -92,6 +93,22 @@ export class Frog {
     mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.8), goldM, this.tassel, [0.5, -0.05, 0.5]).rotation.z = 0.3;
     mesh(S(0.09, 10, 8), goldM, this.tassel, [0.62, -0.45, 0.5], [1, 1.6, 1]);
 
+    // Kasa (Strohhut) für den Tempel
+    const straw = new THREE.MeshStandardMaterial({ color: 0xd9b878, roughness: 0.9 });
+    const kasa = this.kasa = new THREE.Group(); kasa.position.set(0, 3.0, -0.3); kasa.rotation.set(-0.3, 0, -0.12); head.add(kasa);
+    mesh(new THREE.ConeGeometry(1.75, 0.75, 48, 1, true), straw, kasa, [0, 0.3, 0]).material.side = THREE.DoubleSide;
+    for (let k = 1; k <= 4; k++) { const r = mesh(new THREE.TorusGeometry(1.75 * (1 - k * 0.2), 0.02, 6, 48), new THREE.MeshStandardMaterial({ color: 0xa8874e }), kasa, [0, 0.3 - 0.375 + k * 0.15, 0]); r.rotation.x = Math.PI / 2; }
+    mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshStandardMaterial({ color: 0xa8281e }), kasa, [0, 0.7, 0]);
+    const cordM = new THREE.MeshStandardMaterial({ color: 0xa8281e });
+    for (const sx of [-1, 1]) { const c = mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4), cordM, head, [sx * 1.55, 0.95, 0.55]); c.rotation.z = sx * 0.15; this['kasaCord' + sx] = c; }
+    kasa.visible = false; this['kasaCord-1'].visible = this.kasaCord1.visible = false;
+    // Haori-Kragen statt Fliege (Tempel)
+    const haoriM = new THREE.MeshStandardMaterial({ color: 0x1f2a44, roughness: 0.7 });
+    this.collar = new THREE.Group(); body.add(this.collar);
+    for (const sx of [-1, 1]) { const c = mesh(new THREE.BoxGeometry(0.28, 1.5, 0.12), haoriM, this.collar, [sx * 0.42, 1.95, 1.18]); c.rotation.set(-0.25, 0, -sx * 0.5); }
+    const himo = mesh(new THREE.SphereGeometry(0.11, 12, 8), new THREE.MeshStandardMaterial({ color: 0xf2e6c8 }), this.collar, [0, 1.75, 1.4]);
+    this.collar.visible = false;
+    this.bow = [];
     // Arme & Hände (dynamisch gestreckt)
     this.shoulders = [new THREE.Vector3(-1.35, 1.95, 0.4), new THREE.Vector3(1.35, 1.95, 0.4)];
     this.rest = [new THREE.Vector3(-1.7, 0.18, 2.35), new THREE.Vector3(1.7, 0.18, 2.35)];
@@ -110,6 +127,11 @@ export class Frog {
     this.tongueTip = new THREE.Mesh(S(0.2, 16, 12), tongueM); tg.add(this.tongueTip);
   }
 
+  setOutfit(o) {
+    const t = o === 'kasa';
+    this.kasa.visible = t;
+    this.collar.visible = t; this.bowG.visible = !t; this.hat.visible = !t;
+  }
   // ---------- Befehle ----------
   talk(ms) { this.st.talkUntil = performance.now() + ms; }
   think(on) { this.st.think = on; }

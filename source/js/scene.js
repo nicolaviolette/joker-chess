@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Frog } from './frog.js';
 import { Atmosphere } from './atmos.js';
+import { TempleDecor } from './temple.js';
 
 const BOARD_Y = 0.32;            // Oberkante der Felder
 const sqX = (sq) => (sq & 7) - 3.5;
@@ -73,9 +74,9 @@ function texFrom(canvas, repeat = 1) {
 // ---------- Figuren ----------
 const PROFILES = {
   base: [[0, 0], [0.37, 0], [0.38, 0.035], [0.36, 0.07], [0.31, 0.09], [0.31, 0.12], [0.27, 0.14]],
-  p: [[0.22, 0.17], [0.15, 0.26], [0.13, 0.3], [0.23, 0.32], [0.23, 0.35], [0.11, 0.37]],
+  p: [[0.2, 0.17], [0.12, 0.27], [0.095, 0.31], [0.18, 0.33], [0.18, 0.355], [0.085, 0.37]],
   r: [[0.24, 0.2], [0.21, 0.48], [0.27, 0.52], [0.29, 0.55], [0.29, 0.74], [0.22, 0.74], [0.22, 0.69], [0, 0.69]],
-  b: [[0.23, 0.2], [0.14, 0.46], [0.115, 0.6], [0.25, 0.64], [0.25, 0.68], [0.13, 0.7], [0.16, 0.72]],
+  b: [[0.22, 0.2], [0.15, 0.42], [0.13, 0.52], [0.22, 0.56], [0.22, 0.59], [0.12, 0.61]],
   q: [[0.25, 0.2], [0.16, 0.48], [0.13, 0.66], [0.25, 0.71], [0.25, 0.74], [0.15, 0.76], [0.19, 0.88], [0.27, 0.98], [0.2, 0.99], [0, 0.95]],
   k: [[0.26, 0.2], [0.17, 0.5], [0.14, 0.72], [0.26, 0.77], [0.26, 0.8], [0.16, 0.82], [0.22, 1.0], [0.24, 1.06], [0, 1.08]],
   n: [[0.25, 0.2], [0.22, 0.26], [0, 0.27]],
@@ -84,9 +85,9 @@ function latheGeo(type) {
   const pts = PROFILES.base.concat(PROFILES[type]);
   const extra = [];
   // Bauer: kurz, dicker runder Kopf
-  if (type === 'p') for (let a = -Math.PI / 2 + 0.35; a <= Math.PI / 2 + 1e-6; a += Math.PI / 14) extra.push([Math.cos(a) * 0.19, 0.52 + Math.sin(a) * 0.19]);
+  if (type === 'p') for (let a = -Math.PI / 2 + 0.35; a <= Math.PI / 2 + 1e-6; a += Math.PI / 14) extra.push([Math.cos(a) * 0.15, 0.5 + Math.sin(a) * 0.15]);
   // Läufer: hoch, spitze Mitra (Eiform)
-  if (type === 'b') for (let u = 0.04; u <= 1.0001; u += 0.05) extra.push([0.215 * Math.pow(Math.sin(Math.PI * Math.min(u, 0.999) * 0.92 + 0.1), 0.8) * (1 - 0.55 * u * u), 0.72 + u * 0.44]);
+  if (type === 'b') for (let a = -Math.PI / 2 + 0.6; a <= Math.PI / 2; a += Math.PI / 12) extra.push([Math.cos(a) * 0.16 * (1 - 0.25 * Math.max(0, Math.sin(a))), 0.75 + Math.sin(a) * 0.2]);
   const all = pts.concat(extra).map(([x, y]) => new THREE.Vector2(Math.max(0.0001, x), y));
   if (type === 'p' || type === 'b') all.push(new THREE.Vector2(0.0001, all[all.length - 1].y));
   return new THREE.LatheGeometry(all, 40);
@@ -149,6 +150,7 @@ export class Table3D {
     this._buildClock();
     this._buildHelpButton();
     this.atmos = new Atmosphere(scene, { lampParts: this.lampParts, spot: this.spot, win: this.win });
+    this.temple = new TempleDecor(scene);
     this.composer = null; // Bloom bewusst aus: Lesbarkeit des Bretts geht vor
     this._buildFrog();
     this._buildHuman();
@@ -355,12 +357,8 @@ export class Table3D {
     if (t === 'r') for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; add(this.geos.merlon, Math.cos(a) * 0.23, 0.78, Math.sin(a) * 0.23); }
     if (t === 'q') { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; add(this.geos.ball, Math.cos(a) * 0.25, 1.0, Math.sin(a) * 0.25); } add(this.geos.ball, 0, 1.0, 0).scale.setScalar(1.6); }
     if (t === 'k') { add(this.geos.crossV, 0, 1.2, 0); add(this.geos.crossH, 0, 1.22, 0); }
-    if (t === 'b') {
-      add(this.geos.ball, 0, 1.2, 0).scale.setScalar(1.15);
-      const slit = new THREE.Mesh(this.geos.slit, this.mats[color === 'w' ? 'slitW' : 'slitB']);
-      slit.position.set(0, 0.95, 0); slit.rotation.set(0, color === 'w' ? 0 : Math.PI, 0.65); g.add(slit);
-    }
-    if (t === 'p') g.scale.setScalar(0.94);
+    if (t === 'b') add(this.geos.ball, 0, 0.97, 0);
+    if (t === 'p') g.scale.set(0.9, 1, 0.9);
     if (t === 'n') { const h = add(this.geos.knightHead, 0, 0.25, 0); h.rotation.y = color === 'w' ? Math.PI * 0.32 : -Math.PI * 0.68; }
     const felt = new THREE.Mesh(this.geos.felt, this.mats.felt); felt.rotation.x = Math.PI / 2; felt.position.y = 0.001; g.add(felt);
     g.userData = { piece: p, color, type: t };
@@ -411,6 +409,11 @@ export class Table3D {
     this.shadeMat.color.set(T.shade);
     this.shelf.visible = T.decor.shelf; this.win.visible = T.decor.window;
     this.atmos.apply(T);
+    this.temple.setVisible(!!T.decor.temple);
+    this.floorMat.visible = !T.decor.temple;
+    for (const m of this.lampParts) m.visible = !T.decor.temple;
+    this.setHelpStyle(T.helpStyle);
+    this.frogObj.setOutfit(T.frogOutfit || 'prof');
     this.fireflies.visible = T.decor.fireflies; this.lanterns.visible = T.decor.lanterns; this.columns.visible = T.decor.columns;
   }
 
@@ -481,38 +484,108 @@ export class Table3D {
     this._tween(160, (k) => { b.scale.y = 1 - 0.35 * Math.sin(k * Math.PI); });
   }
 
-  // ---------- Hilfe-Knopf ----------
+  // ---------- Hilfe-Glocke ----------
+  // Zwei Varianten: edle Messing-Tischglocke (Standard) und Tempelglocke im roten Holzgestell (Tempel)
   _buildHelpButton() {
     const g = this.helpGroup = new THREE.Group();
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, metalness: 0.7, roughness: 0.35 });
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 0.5, 40), dark); ped.position.y = 0.25; ped.castShadow = true; g.add(ped);
-    const ringM = new THREE.MeshStandardMaterial({ color: 0xf1c24b, metalness: 0.9, roughness: 0.25 });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.08, 16, 48), ringM); ring.rotation.x = Math.PI / 2; ring.position.y = 0.52; g.add(ring);
-    this.helpDomeMat = new THREE.MeshPhysicalMaterial({ color: 0xd62a1e, roughness: 0.18, clearcoat: 1, emissive: 0x5a0a05, emissiveIntensity: 0.6, transmission: 0.0 });
-    const dome = this.helpDome = new THREE.Mesh(new THREE.SphereGeometry(0.7, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), this.helpDomeMat);
-    dome.position.y = 0.5; dome.castShadow = true; dome.userData.help = true; g.add(dome);
-    ped.userData.help = true;
-    const c = document.createElement('canvas'); c.width = 512; c.height = 160; this.helpCanvas = c; this.helpTex = texFrom(c);
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.625), new THREE.MeshBasicMaterial({ map: this.helpTex, transparent: true }));
-    label.rotation.x = -Math.PI / 2.6; label.position.set(0, 0.06, 1.55); g.add(label);
     g.position.set(-6.7, 0, 0.9); g.rotation.y = 0.35;
-    g.children.forEach((o) => { o.userData.help = true; });
+    const brass = this.brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b26a, metalness: 1, roughness: 0.18 });
+    const walnut = new THREE.MeshPhysicalMaterial({ color: 0x3a2214, roughness: 0.35, clearcoat: 0.8 });
+    // --- Tischglocke ---
+    const desk = this.deskBell = new THREE.Group(); g.add(desk);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.02, 0.24, 48), walnut); base.position.y = 0.12; desk.add(base);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.03, 8, 48), brass); rim.rotation.x = Math.PI / 2; rim.position.y = 0.24; desk.add(rim);
+    const dome = this.deskDome = new THREE.Mesh(new THREE.SphereGeometry(0.66, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), brass);
+    dome.position.y = 0.26; desk.add(dome);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.035, 10, 48), brass); lip.rotation.x = Math.PI / 2; lip.position.y = 0.27; desk.add(lip);
+    const plunger = this.deskPlunger = new THREE.Group(); plunger.position.y = 0.92; desk.add(plunger);
+    plunger.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 12), brass));
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 14), brass); knob.position.y = 0.13; knob.scale.y = 0.7; plunger.add(knob);
+    const plate = this.deskPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.42), new THREE.MeshBasicMaterial({ transparent: true }));
+    plate.position.set(0, 0.03, 1.32); plate.rotation.x = -Math.PI / 2.3; desk.add(plate);
+    // --- Tempelglocke ---
+    const tmp = this.templeBell = new THREE.Group(); g.add(tmp);
+    const lacq = new THREE.MeshPhysicalMaterial({ color: 0xa8281e, roughness: 0.3, clearcoat: 0.9 });
+    const black = new THREE.MeshPhysicalMaterial({ color: 0x120c0a, roughness: 0.3, clearcoat: 0.9 });
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 1.1), black); plinth.position.y = 0.08; tmp.add(plinth);
+    for (const x of [-0.8, 0.8]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.3, 0.13), lacq); post.position.set(x, 1.3, 0); tmp.add(post); }
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.13, 0.22), black); kasagi.position.y = 2.5; tmp.add(kasagi);
+    for (const sx of [-1, 1]) { const tip = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.22), black); tip.position.set(sx * 1.25, 2.55, 0); tip.rotation.z = sx * 0.3; tmp.add(tip); }
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.09, 0.1), lacq); nuki.position.y = 2.22; tmp.add(nuki);
+    const bronze = this.bronzeMat = new THREE.MeshStandardMaterial({ color: 0x7d5a32, metalness: 0.85, roughness: 0.42 });
+    const bell = this.tBell = new THREE.Group(); bell.position.set(0, 2.15, 0); tmp.add(bell);
+    const prof = [[0.001, 0], [0.12, 0], [0.18, -0.08], [0.3, -0.12], [0.36, -0.35], [0.38, -0.8], [0.42, -1.05], [0.45, -1.12], [0.4, -1.12], [0.36, -1.0], [0.33, -0.4], [0.001, -0.3]].map(([x, y]) => new THREE.Vector2(x, y));
+    bell.add(new THREE.Mesh(new THREE.LatheGeometry(prof, 40), bronze));
+    for (const y of [-0.45, -0.75]) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.385, 0.02, 6, 40), bronze); band.rotation.x = Math.PI / 2; band.position.y = y; bell.add(band); }
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 8, 16), bronze); loop.position.y = 0.04; bell.add(loop);
+    const striker = this.tStriker = new THREE.Group(); striker.position.set(0.95, 2.22, 0.55); tmp.add(striker);
+    for (const dz of [-0.25, 0.25]) { const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.8), black); cord.position.set(0, -0.4, dz); striker.add(cord); }
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 16), new THREE.MeshStandardMaterial({ color: 0xc8a878, roughness: 0.8 }));
+    log.rotation.x = Math.PI / 2; log.position.y = -0.82; striker.add(log);
+    striker.rotation.y = -1.1;
+    const ema = this.ema = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.7), new THREE.MeshBasicMaterial({ transparent: true }));
+    ema.position.set(-0.8, 1.15, 0.12); ema.rotation.y = 0.15; tmp.add(ema);
+    tmp.visible = false;
+    this.helpCanvas = document.createElement('canvas'); this.helpCanvas.width = 512; this.helpCanvas.height = 160; this.helpTex = texFrom(this.helpCanvas);
+    this.emaCanvas = document.createElement('canvas'); this.emaCanvas.width = 340; this.emaCanvas.height = 250; this.emaTex = texFrom(this.emaCanvas);
+    plate.material.map = this.helpTex; ema.material.map = this.emaTex;
+    g.traverse((o) => { o.userData.help = true; if (o.isMesh) o.castShadow = true; });
     this.rig.add(g);
+    this.helpStyle = 'desk';
     this.setHelp({ left: 3, enabled: true });
   }
+  setHelpStyle(style) {
+    this.helpStyle = style === 'temple' ? 'temple' : 'desk';
+    this.deskBell.visible = this.helpStyle === 'desk'; this.templeBell.visible = this.helpStyle === 'temple';
+    if (this._helpState) this.setHelp(this._helpState);
+  }
   setHelp({ left, enabled, label = 'HILFE' }) {
+    this._helpState = { left, enabled, label };
+    const n = left === Infinity ? '∞' : '×' + left;
+    // Messingschild
     const g = this.helpCanvas.getContext('2d');
     g.clearRect(0, 0, 512, 160);
-    g.fillStyle = 'rgba(12,10,8,0.85)'; g.beginPath(); g.roundRect(6, 6, 500, 148, 28); g.fill();
-    g.fillStyle = enabled ? '#ffd27a' : '#6b5f50'; g.font = '800 64px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(`${label}  ${left === Infinity ? '∞' : '×' + left}`, 256, 82);
+    const gr = g.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, '#e8c983'); gr.addColorStop(0.5, '#b8893e'); gr.addColorStop(1, '#8a6428');
+    g.fillStyle = gr; g.beginPath(); g.roundRect(8, 8, 496, 144, 22); g.fill();
+    g.strokeStyle = 'rgba(60,40,10,.6)'; g.lineWidth = 4; g.beginPath(); g.roundRect(20, 20, 472, 120, 14); g.stroke();
+    g.fillStyle = enabled ? '#2a1a06' : 'rgba(42,26,6,.45)'; g.font = '700 58px Georgia, "Times New Roman", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(`Hilfe ${n}`, 256, 84);
     this.helpTex.needsUpdate = true;
-    this.helpDomeMat.color.set(enabled ? 0xd62a1e : 0x4a2a28);
-    this.helpDomeMat.emissiveIntensity = enabled ? 0.6 : 0.05;
+    // Ema-Holztafel
+    const e = this.emaCanvas.getContext('2d'), W = 340, H = 250;
+    e.clearRect(0, 0, W, H);
+    e.fillStyle = '#d8b27a'; e.beginPath(); e.moveTo(20, 60); e.lineTo(W / 2, 8); e.lineTo(W - 20, 60); e.lineTo(W - 20, H - 12); e.lineTo(20, H - 12); e.closePath(); e.fill();
+    e.strokeStyle = '#7a5530'; e.lineWidth = 6; e.stroke();
+    e.fillStyle = '#a8281e'; e.beginPath(); e.arc(W / 2, 40, 9, 0, 7); e.fill();
+    e.fillStyle = enabled ? '#1a0d08' : 'rgba(26,13,8,.4)'; e.textAlign = 'center'; e.textBaseline = 'middle';
+    e.font = '700 86px "Shippori Mincho", "Hiragino Mincho ProN", serif'; e.fillText('助', W / 2, 120);
+    e.font = '600 38px "Shippori Mincho", Georgia, serif'; e.fillText(`Hilfe ${n}`, W / 2, 200);
+    this.emaTex.needsUpdate = true;
+    this.brassMat.color.set(enabled ? 0xd9b26a : 0x6e6254); this.brassMat.roughness = enabled ? 0.18 : 0.6;
+    this.bronzeMat.color.set(enabled ? 0x7d5a32 : 0x4a4038);
     this.helpEnabled = enabled;
   }
   setHelpVisible(v) { this.helpGroup.visible = v; }
-  animateHelpPress() { this._tween(260, (k) => { this.helpDome.position.y = 0.5 - 0.22 * Math.sin(k * Math.PI); }); }
+  animateHelpPress() {
+    if (this.helpStyle === 'temple') {
+      const s = this.tStriker, b = this.tBell;
+      this._tween(1800, (k) => {
+        // Klöppel holt aus und schlägt an, Glocke schwingt gedämpft nach
+        const hit = 0.14;
+        s.rotation.y = k < hit ? -1.1 - Math.sin(k / hit * Math.PI / 2) * 0.35 + (k / hit) * 0.0 : k < hit + 0.06 ? -1.45 + ((k - hit) / 0.06) * 0.95 : -0.5 - Math.min(1, (k - hit - 0.06) / 0.35) * 0.6;
+        const kk = Math.max(0, k - hit - 0.06);
+        b.rotation.z = Math.sin(kk * 40) * Math.exp(-kk * 4) * 0.12;
+        b.rotation.x = Math.sin(kk * 33) * Math.exp(-kk * 4) * 0.05;
+      }, () => { s.rotation.y = -1.1; b.rotation.set(0, 0, 0); });
+    } else {
+      const p = this.deskPlunger, d = this.deskDome;
+      this._tween(900, (k) => {
+        p.position.y = 0.92 - (k < 0.12 ? Math.sin(k / 0.12 * Math.PI) * 0.12 : 0);
+        const w = k > 0.06 ? Math.sin((k - 0.06) * 70) * Math.exp(-(k - 0.06) * 6) * 0.025 : 0;
+        d.scale.set(1 + w, 1 - w, 1 + w);
+      }, () => d.scale.set(1, 1, 1));
+    }
+  }
 
   // ---------- Professor Quak ----------
   _buildFrog() {
@@ -732,8 +805,8 @@ export class Table3D {
     this._ndc(e);
     const targets = [];
     if (this.clockGroup.visible) targets.push(...this.clockGroup.children);
-    if (this.helpGroup.visible) targets.push(...this.helpGroup.children);
-    const hits = this.raycaster.intersectObjects(targets, false);
+    if (this.helpGroup.visible) targets.push(this.helpGroup);
+    const hits = this.raycaster.intersectObjects(targets, true).filter((h) => { let o = h.object; while (o) { if (!o.visible) return false; o = o.parent; } return true; });
     if (hits.length) {
       const o = hits[0].object;
       if (o.userData.help) { this.cb.onHelp && this.cb.onHelp(); return; }
@@ -770,8 +843,8 @@ export class Table3D {
     this._ndc(e);
     const hv = [];
     if (this.clockGroup.visible) hv.push(this.clockButtons.L, this.clockButtons.R);
-    if (this.helpGroup.visible) hv.push(this.helpDome);
-    const hits = this.raycaster.intersectObjects(hv, false);
+    if (this.helpGroup.visible) hv.push(this.helpGroup);
+    const hits = this.raycaster.intersectObjects(hv, true).filter((h) => { let o = h.object; while (o) { if (!o.visible) return false; o = o.parent; } return true; });
     let pointer = hits.length > 0;
     if (!pointer) { const sq = this._pieceHitSquare(e); pointer = sq !== null && this.cb.canPick && this.cb.canPick(sq); }
     this.renderer.domElement.style.cursor = pointer ? 'pointer' : 'default';
@@ -835,6 +908,7 @@ export class Table3D {
     if (this.frog.visible) this.frogObj.update(t, this.camera);
     const dt = Math.min(0.05, t - (this._lastT || t)); this._lastT = t;
     this.atmos.update(t, dt);
+    this.temple.update(t, dt);
     this.controls.update();
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.cb.onFrame) this.cb.onFrame();

@@ -1,6 +1,22 @@
 // Design-Varianten: Szene (Raum, Tisch, Brett, Figuren, Licht) + UI-Farben
 export const THEMES = [
   {
+    id: 'temple', name: 'Tempel', desc: 'Japanischer Tempel: Shoji-Licht, rote Lacksäulen, Papierlaternen, Kirschblüten, Räucherstäbchen und eine Tempelglocke.',
+    scene: {
+      bg: 0x140c08, fog: [26, 62], floor: 0x3b3424, exposure: 1.06,
+      table: { type: 'wood', base: '#c79c62', dark: '#9a7041' },
+      frame: { type: 'flat', base: '#151010', coord: 'rgba(214,176,98,0.95)', side: 0x0e0a09 },
+      board: { type: 'wood', light: ['#efdcb8', '#d6be92'], dark: ['#6f3b25', '#4b2516'] },
+      pieces: { w: 0xf3ead8, b: 0x15100e, rough: [0.3, 0.14], metal: 0, felt: 0x8c1d18 },
+      light: { spot: 0xffd6a0, spotI: 3.0, hemiSky: 0xffdcb8, hemiGround: 0x1a0f0a, hemiI: 0.55, rim: 0xff9e6e },
+      shade: 0x000000, decor: { shelf: false, window: false, fireflies: false, lanterns: false, columns: false, dust: true, beam: 0.08, candle: false, tea: true, teaStyle: 'matcha', incense: true, rain: false, mist: false, temple: true },
+      bloom: 0, ambience: 'temple', helpStyle: 'temple', frogOutfit: 'kasa',
+    },
+    css: { '--bg': '#0f0a08', '--panel': 'rgba(21,14,11,.93)', '--line': 'rgba(214,176,98,.16)', '--line2': 'rgba(214,176,98,.45)', '--ink': '#f2e9da', '--muted': '#ab9a80', '--green': '#9fd0a4', '--green2': '#b3322a', '--gold': '#d6b062', '--red': '#ff7a66',
+      '--card': '#1d1410', '--card2': '#17100c', '--card3': '#261a14', '--btn': '#231812', '--chip': '#33231a', '--edge': '#523b2a', '--hdr': 'rgba(13,8,6,.88)', '--tb': 'rgba(31,21,16,.82)', '--hud': 'rgba(22,15,11,.9)', '--soft': '#e3d4ba', '--greenbg': '#3d1914', '--okbg': '#1f2a1d', '--vig': 'rgba(0,0,0,.6)',
+      '--fh': '"Shippori Mincho", "Hiragino Mincho ProN", Georgia, serif', '--fb': '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", Inter, sans-serif' },
+  },
+  {
     id: 'studio', name: 'Abendstudio', desc: 'Nussbaum, Pendelleuchte, Bücherregal – gemütlich und warm.',
     scene: {
       bg: 0x100c0a, fog: [30, 70], floor: 0x1b1411, exposure: 1.05,
@@ -72,3 +88,4 @@ export const THEMES = [
   },
 ];
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+export const DEFAULT_THEME = 'temple';

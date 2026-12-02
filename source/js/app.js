@@ -7,7 +7,7 @@ import { moveMotifs, imbalanceReport, classify, moveLoss, moveAccuracy, explainM
 import { Net } from './net.js';
 import { $, $$, esc, store, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, setSound, isSoundOn, today, setAmbience, isAmbienceOn, setAmbienceOn } from './ui.js';
 import { initLearn } from './learn.js';
-import { THEMES, themeById } from './themes.js';
+import { THEMES, themeById, DEFAULT_THEME } from './themes.js';
 
 export const LEVELS = [
   { name: 'Kaulquappe', elo: 400, skill: 0, depth: 1, mpv: 8, temp: 260, blunder: 0.28, book: 0.2, desc: 'Lernt gerade erst, wie die Figuren ziehen.' },
@@ -44,7 +44,7 @@ async function boot() {
   engPlay = new Engine('play'); engCoach = new Engine('coach');
   Object.assign(ctx, { scene, engPlay, engCoach });
   engCoach.ready.then((k) => { $('#engineChip').textContent = k === 'stockfish' ? 'Stockfish 10 bereit' : 'Mini-Engine (offline)'; $('#engineChip').classList.add('ok'); });
-  applyTheme(new URLSearchParams(location.search).get('theme') || store.get('theme', 'studio'), false);
+  applyTheme(new URLSearchParams(location.search).get('theme') || store.get('theme2', DEFAULT_THEME), false);
   showPos(S.game);
   scene.setOpponent('frog');
   scene.setClock({ w: 0, b: 0, active: null, enabled: false });
@@ -206,7 +206,7 @@ function openSetup(tab) {
         <div class="row3"><label>Weiß (Min.)<input type="number" id="tw" min="0.5" max="180" step="0.5" value="${st.tw}"></label>
         <label>Schwarz (Min.)<input type="number" id="tb" min="0.5" max="180" step="0.5" value="${st.tb}"></label>
         <label>Inkrement (Sek.)<input type="number" id="inc" min="0" max="60" value="${st.inc}"></label></div></div></section>
-    <section class="opt"><label>Hilfe-Knopf (Stockfish-Vorschläge) – maximal pro Spieler</label>
+    <section class="opt"><label>Hilfe-Glocke (Stockfish-Vorschläge) – maximal pro Spieler</label>
       <div class="row3"><label>Weiß<select id="hw">${helpOpts(st.helpW)}</select></label><label>Schwarz<select id="hb">${helpOpts(st.helpB)}</select></label><span></span></div></section>
     <section class="opt only-online"><label>Dein Name</label><input type="text" id="nm" maxlength="18" value="${esc(st.name)}">
       <div class="row2"><button class="btn primary" id="hostBtn">Spiel erstellen</button>
@@ -298,7 +298,7 @@ function newGame(cfg) {
   setInput({ pos: () => S.game, canPick: (sq) => canMove() && colorOf(S.game.board[sq]) === S.game.turn, onMove: (uci) => makeMove(uci, 'local'), blocked: blockedReason });
   renderGamePanel();
   if (cfg.mode === 'frog') {
-    const greet = [`Quak! Ich bin heute der <b>${LEVELS[S.level].name}</b> (~${LEVELS[S.level].elo}). Du spielst ${cname(S.me)}.`, S.clock.on ? ' Vergiss nicht: Nach deinem Zug <b>Uhr drücken</b> (Leertaste)!' : '', S.help[S.me] > 0 ? ` Der rote Knopf links gibt dir ${S.help[S.me] === Infinity ? 'unbegrenzt' : S.help[S.me] + '×'} Stockfish-Hilfe.` : ''].join('');
+    const greet = [`Quak! Ich bin heute der <b>${LEVELS[S.level].name}</b> (~${LEVELS[S.level].elo}). Du spielst ${cname(S.me)}.`, S.clock.on ? ' Vergiss nicht: Nach deinem Zug <b>Uhr drücken</b> (Leertaste)!' : '', S.help[S.me] > 0 ? ` Die Glocke links gibt dir ${S.help[S.me] === Infinity ? 'unbegrenzt' : S.help[S.me] + '×'} Stockfish-Hilfe.` : ''].join('');
     say(greet, { ms: 6500, mood: 'happy' });
     sound('ribbit');
     if (S.coach > 0) queueEval(0);
@@ -552,10 +552,10 @@ async function onHelp() {
   if (S.game.turn !== col || S.players[col].kind !== 'me') { toast('Hilfe gibt es nur, wenn du am Zug bist.'); return; }
   if (S.hints && S.hints.ply === S.game.historyMoves.length) { toast('Die Vorschläge stehen schon auf dem Brett.'); return; }
   if (!(S.help[col] > 0)) { toast('Kein Hilfe-Drücker mehr übrig!'); sound('bad'); return; }
-  S.help[col]--; S.helpUsed[col]++; updateHelpView(); scene.animateHelpPress(); sound('help'); scene.frogMood('surprised');
+  S.help[col]--; S.helpUsed[col]++; updateHelpView(); scene.animateHelpPress(); sound(scene.helpStyle === 'temple' ? 'gong' : 'bell'); scene.frogMood('surprised');
   if (S.mode === 'online') net && net.send({ t: 'help', color: col, left: S.help[col] === Infinity ? 'inf' : S.help[col] });
   const gid = S.gameId, ply = S.game.historyMoves.length, fen = S.game.fen();
-  say(S.mode === 'frog' ? 'Ah, der rote Knopf! Moment, ich frage Stockfish…' : 'Stockfish rechnet…', { ms: 1800 });
+  say(S.mode === 'frog' ? (scene.helpStyle === 'temple' ? 'Die Glocke ruft das Orakel… Moment, ich frage Stockfish.' : 'Ding! Moment, ich frage Stockfish…') : 'Stockfish rechnet…', { ms: 1800 });
   engCoach.cancelAll();
   const res = await engCoach.analyze(fen, { depth: 18, movetime: 2500, multipv: 3 });
   if (S.coach > 0 && !S.evals[ply]) queueEval(ply);
@@ -919,7 +919,7 @@ async function onNet(msg) {
     }
     case 'move': if (S.mode === 'online' && msg.ply === S.game.historyMoves.length + 1) makeMove(msg.uci, 'remote'); break;
     case 'press': if (S.mode === 'online') pressClock(msg.color, 'remote', { w: msg.w, b: msg.b }); break;
-    case 'help': S.help[msg.color] = msg.left === 'inf' ? Infinity : msg.left; renderStatus(); say(`${esc(S.players[msg.color].name)} hat den Hilfe-Knopf gedrückt!`, { ms: 2500 }); break;
+    case 'help': S.help[msg.color] = msg.left === 'inf' ? Infinity : msg.left; renderStatus(); say(`${esc(S.players[msg.color].name)} hat die Hilfe-Glocke geläutet!`, { ms: 2500 }); break;
     case 'resign': if (S.mode === 'online' && !S.over) endGame(S.me === 'w' ? '1-0' : '0-1', `${S.players[other(S.me)].name} gibt auf`); break;
     case 'draw?': if (S.mode === 'online' && !S.over) confirmBox(`${esc(S.players[other(S.me)].name)} bietet Remis an. Annehmen?`, 'Annehmen', 'Ablehnen').then((ok) => { net.send({ t: ok ? 'drawok' : 'drawno' }); if (ok) endGame('1/2-1/2', 'Remis vereinbart'); }); break;
     case 'drawok': endGame('1/2-1/2', 'Remis vereinbart'); break;
@@ -985,7 +985,7 @@ function applyTheme(id, save = true) {
   scene.applyTheme(T.scene);
   S.theme = T.id;
   if (S.audioReady) setAmbience(T.scene.ambience);
-  if (save) store.set('theme', T.id);
+  if (save) store.set('theme2', T.id);
 }
 function openThemes() {
   const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -1034,7 +1034,7 @@ function openAbout() {
   modal(`<h2>So funktioniert Joker Chess</h2>
   <div class="about">
   <p><b>Spielen:</b> Figuren ziehen per Klick oder Drag & Drop. Mit Uhr: nach jedem Zug die <b>Uhr drücken</b> (Knopf rechts am Tisch oder <kbd>Leertaste</kbd>) – erst dann ist der Gegner dran.</p>
-  <p><b>Hilfe-Knopf</b> (links am Tisch, <kbd>H</kbd>): zeigt die 3 besten Stockfish-Züge als Pfeile. Wie oft man drücken darf, legt ihr vor der Partie fest.</p>
+  <p><b>Hilfe-Glocke</b> (links am Tisch anklicken oder <kbd>H</kbd>): zeigt die 3 besten Stockfish-Züge als Pfeile. Wie oft man drücken darf, legt ihr vor der Partie fest.</p>
   <p><b>Figuren:</b> anklicken und Zielfeld anklicken – oder ziehen. <b>Kamera:</b> rechte Maustaste ziehen dreht, Mausrad zoomt, <kbd>V</kbd> wechselt die Ansicht (am Tisch / von oben / tief). Auf dem Handy: zwei Finger.</p>
   <p><b>Online spielen:</b> Dafür muss die Seite online liegen. Am einfachsten: <b>app.netlify.com/drop</b> öffnen und die Datei <code>index.html</code> (bzw. den Ordner) hineinziehen. Dann „Online gegen Freund → Spiel erstellen“ und den Link schicken.</p>
   <p><b>Fortschritt</b> (Elo-Schätzung, Fehler-Trainer, Wiederholungen) wird in deinem Browser gespeichert.</p>

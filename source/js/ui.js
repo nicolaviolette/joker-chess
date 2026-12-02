@@ -41,6 +41,11 @@ export function sound(kind) {
     case 'check': knock(t, 160, 0.06, 0.6); tone(t + 0.02, 880, 0.12, 'triangle', 0.06); break;
     case 'clock': knock(t, 420, 0.035, 0.7); break;
     case 'help': tone(t, 523, 0.12, 'triangle', 0.12); tone(t + 0.09, 784, 0.18, 'triangle', 0.12); break;
+    case 'bell': // Messing-Tischglocke: „Ding!“
+      [[2093, 0.11, 1.6], [3136, 0.05, 1.1], [4700, 0.03, 0.6], [6280, 0.015, 0.4]].forEach(([f, g, d]) => tone(t, f, d, 'sine', g)); break;
+    case 'gong': // Tempelglocke: tiefer Grundton mit unharmonischen Obertönen, langes Ausklingen
+      [[196, 0.14, 4.5], [392.5, 0.06, 3.5], [541, 0.07, 3.0], [1059, 0.035, 2.2], [1610, 0.02, 1.4], [2430, 0.012, 0.9]].forEach(([f, g, d]) => tone(t, f, d, 'sine', g));
+      knock(t, 300, 0.05, 0.25); break;
     case 'good': tone(t, 660, 0.1, 'sine', 0.12); tone(t + 0.08, 990, 0.18, 'sine', 0.12); break;
     case 'bad': tone(t, 220, 0.18, 'sawtooth', 0.05); break;
     case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(t + i * 0.1, f, 0.25, 'triangle', 0.1)); break;
@@ -143,6 +148,11 @@ export function setAmbience(kind) {
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.018, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
       o.connect(f).connect(g).connect(master); o.start(t); lfo.start(t); o.stop(t + 0.4); lfo.stop(t + 0.4);
     });
+  } else if (kind === 'temple') {  // Wind, Windspiel (Fūrin), ferne Klangschale
+    loopNoise(true, 'lowpass', 260, 0.7, 0.03);
+    loopNoise(false, 'bandpass', 700, 0.25, 0.004);
+    every(6000, 16000, () => { const f0 = 2600 + Math.random() * 900; [1, 1.5, 2.1].forEach((m, k) => { const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + k * 0.12 + Math.random() * 0.05; o.frequency.value = f0 * m; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.008, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6); o.connect(g).connect(master); o.start(t); o.stop(t + 1.7); }); });
+    every(25000, 45000, () => { const t = a.currentTime; [[220, 0.012], [552, 0.006], [880, 0.003]].forEach(([f, gg]) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gg, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 6); o.connect(g).connect(master); o.start(t); o.stop(t + 6.1); }); });
   } else if (kind === 'hall') {    // ruhiger großer Raum
     loopNoise(true, 'lowpass', 180, 0.7, 0.025);
     loopNoise(false, 'bandpass', 500, 0.3, 0.004);

@@ -91,6 +91,31 @@ export class Atmosphere {
       s.position.y = 0.9; tea.add(s); this.steam.push({ s, ph: i / 5 });
     }
 
+    // Matcha-Schale (Tempel)
+    const chawan = this.chawan = new THREE.Group(); chawan.position.set(8.6, 0, -4.3); root.add(chawan);
+    const glaze = new THREE.MeshPhysicalMaterial({ color: 0x3a2a22, roughness: 0.35, clearcoat: 0.7 });
+    const cp = [[0.001, 0], [0.3, 0], [0.33, 0.08], [0.62, 0.42], [0.7, 0.78], [0.66, 0.8], [0.58, 0.45], [0.001, 0.2]].map(([x, y]) => new THREE.Vector2(x, y));
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry(cp, 40), glaze); bowl.castShadow = true; chawan.add(bowl);
+    const drip = new THREE.Mesh(new THREE.TorusGeometry(0.69, 0.05, 8, 40), new THREE.MeshPhysicalMaterial({ color: 0xc9a77a, roughness: 0.3, clearcoat: 0.8 })); drip.rotation.x = Math.PI / 2; drip.position.y = 0.76; chawan.add(drip);
+    const matcha = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), new THREE.MeshStandardMaterial({ color: 0x7fae3a, roughness: 0.6 })); matcha.rotation.x = -Math.PI / 2; matcha.position.y = 0.7; chawan.add(matcha);
+    const foam = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24), new THREE.MeshStandardMaterial({ color: 0xb8d67a, roughness: 0.8 })); foam.rotation.x = -Math.PI / 2; foam.position.set(0.08, 0.705, 0.05); chawan.add(foam);
+    const whisk = new THREE.Group(); whisk.position.set(-1.0, 0, 0.6); chawan.add(whisk);
+    const bamboo = new THREE.MeshStandardMaterial({ color: 0xe0c48a, roughness: 0.8 });
+    const handle2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.5, 16), bamboo); handle2.position.y = 0.25; whisk.add(handle2);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.45), bamboo); tine.position.set(Math.cos(a) * 0.16, 0.72, Math.sin(a) * 0.16); tine.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); whisk.add(tine); }
+    this.matchaSteam = this.steam.map(({ ph }) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); chawan.add(s); return { s, ph }; });
+    // Räucherstäbchen (Tempel)
+    const incense = this.incense = new THREE.Group(); incense.position.set(-8.7, 0, -4.4); root.add(incense);
+    const bronzeI = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, metalness: 0.8, roughness: 0.45 });
+    const ip = [[0.001, 0], [0.4, 0], [0.5, 0.1], [0.55, 0.45], [0.5, 0.5], [0.001, 0.42]].map(([x, y]) => new THREE.Vector2(x, y));
+    incense.add(new THREE.Mesh(new THREE.LatheGeometry(ip, 32), bronzeI));
+    const ash = new THREE.Mesh(new THREE.CircleGeometry(0.48, 24), new THREE.MeshStandardMaterial({ color: 0xbdb3a2 })); ash.rotation.x = -Math.PI / 2; ash.position.y = 0.44; incense.add(ash);
+    this.smoke = [];
+    for (const [x, z, tilt] of [[-0.1, 0, -0.08], [0.08, 0.06, 0.06], [0.02, -0.1, 0.02]]) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.6), new THREE.MeshStandardMaterial({ color: 0x7a3a1e })); st.position.set(x, 1.2, z); st.rotation.z = tilt; incense.add(st);
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff6a20 })); ember.position.set(x - Math.sin(tilt) * 0.8, 2.0, z); incense.add(ember);
+      for (let i = 0; i < 6; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xd8d4cc, transparent: true, opacity: 0, depthWrite: false })); incense.add(s); this.smoke.push({ s, ph: i / 6 + Math.random() * 0.1, x: ember.position.x, z }); }
+    }
     // Regen am Fenster
     this.rainTex = rainTex(); this.rainTex.repeat.set(2, 2);
     this.rain = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 11.6), new THREE.MeshBasicMaterial({ map: this.rainTex, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -111,7 +136,9 @@ export class Atmosphere {
     this.beam.visible = !!d.beam; this.beam.material.opacity = (d.beam || 0) * 0.75; this.beam.material.color.set(T.light.spot);
     this.halo.material.color.set(T.light.spot); this.halo.material.opacity = d.beam ? 0.75 : 0.35;
     this.candle.visible = !!d.candle; this.candleLight.visible = !!d.candle;
-    this.tea.visible = !!d.tea;
+    this.tea.visible = !!d.tea && d.teaStyle !== 'matcha';
+    this.chawan.visible = !!d.tea && d.teaStyle === 'matcha';
+    this.incense.visible = !!d.incense;
     this.rain.visible = !!d.rain;
     this.mist.visible = !!d.mist;
   }
@@ -144,6 +171,16 @@ export class Atmosphere {
       st.s.position.set(Math.sin((k + st.ph) * 6) * 0.18, 0.9 + k * 2.4, Math.cos((k + st.ph) * 5) * 0.1);
       const sc = 0.35 + k * 1.1; st.s.scale.set(sc, sc, 1);
       st.s.material.opacity = Math.sin(k * Math.PI) * 0.22;
+    }
+    if (this.chawan.visible) for (const st of this.matchaSteam) {
+      const k = (t * 0.18 + st.ph) % 1;
+      st.s.position.set(Math.sin((k + st.ph) * 6) * 0.2, 0.8 + k * 2.2, Math.cos((k + st.ph) * 5) * 0.12);
+      const sc = 0.3 + k * 1.0; st.s.scale.set(sc, sc, 1); st.s.material.opacity = Math.sin(k * Math.PI) * 0.16;
+    }
+    if (this.incense.visible) for (const sm of this.smoke) {
+      const k = (t * 0.09 + sm.ph) % 1;
+      sm.s.position.set(sm.x + Math.sin(t * 0.9 + k * 7 + sm.ph * 5) * (0.05 + k * 0.6), 2.05 + k * 5.5, sm.z + Math.cos(t * 0.7 + k * 5) * k * 0.4);
+      const sc = 0.12 + k * 1.3; sm.s.scale.set(sc * 0.7, sc, 1); sm.s.material.opacity = (k < 0.1 ? k * 10 : 1) * (1 - k) * 0.22;
     }
     if (this.rain.visible) this.rainTex.offset.y = (this.rainTex.offset.y + dt * 0.55) % 1;
     if (this.mist.visible) this.mist.children.forEach((m, i) => { m.material.map.offset.x = (t * (0.006 + i * 0.004)) % 1; });

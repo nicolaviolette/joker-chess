@@ -1,6 +1,6 @@
 # Joker Chess – mit Professor Quak
 
-Ein 3D-Schachspiel am Holztisch: gegen einen Frosch-Bot (Stockfish) oder online gegen Freunde – mit handgedrückter Schachuhr, rotem Hilfe-Knopf und einem Coach, der erklärt, was auf dem Brett passiert.
+Ein 3D-Schachspiel am Holztisch: gegen einen Frosch-Bot (Stockfish) oder online gegen Freunde – mit handgedrückter Schachuhr, einer Hilfe-Glocke und einem Coach, der erklärt, was auf dem Brett passiert.
 
 ## Online stellen (2 Minuten)
 
@@ -23,7 +23,7 @@ Alternativen: GitHub Pages, Cloudflare Pages, Vercel – überall einfach `index
 |---|---|
 | Klick / Drag & Drop | Figuren ziehen |
 | **Leertaste** | Schachuhr drücken (nach jedem Zug Pflicht, wenn die Uhr an ist) |
-| **H** | Hilfe-Knopf (3 beste Stockfish-Züge als Pfeile) |
+| **H** | Hilfe-Glocke (3 beste Stockfish-Züge als Pfeile) |
 | **I** | Ungleichgewichte nach Silman für die aktuelle Stellung |
 | **V** | Kameraansicht wechseln (Tisch / von oben / tief) |
 | ← → | Durch Züge blättern (Analyse, Buch-Begleiter) |
@@ -35,7 +35,7 @@ Alternativen: GitHub Pages, Cloudflare Pages, Vercel – überall einfach `index
 - **Coach-Kommentare** (Aus / Nur Fehler / Normal / Lehrer): Eröffnungsname + Theorie-Fortsetzungen, Gabeln, Fesselungen, Spieße, Abzüge, hängende Figuren, „Besser war…“ mit Begründung. Im Lehrer-Modus warnt er vor seinen eigenen Drohungen.
 - **Gefahren-Radar**: zeigt deine ungedeckten, angegriffenen Figuren rot.
 - **Schachuhr** mit getrennter Zeit für Weiß und Schwarz, Inkrement, muss von Hand gedrückt werden.
-- **Hilfe-Knopf** mit festgelegter Anzahl pro Spieler.
+- **Hilfe-Glocke** mit festgelegter Anzahl pro Spieler.
 - **Partieanalyse**: Genauigkeit, Bewertungskurve, die 3 größten Fehler mit Erklärung, Phasen-Auswertung, konkrete Trainingsempfehlung. Fehler landen automatisch im Fehler-Trainer.
 - **Lernpfad**: das Buch als Karte in 5 Etappen (sortiert nach Elo-Wirkung). Professor Quak diagnostiziert in jeder Partie, *welches Wissen* dir fehlt (z.B. Gabeln, hängende Figuren, Entwicklung, offene Linien, Endspieltechnik) – die passende Station wird rot markiert und rückt als „Nächster Schritt“ nach vorne.
 - **Buch-Modus**: 14 interaktive Lektionen als Begleitkurs zu Silman, *How to Reassess Your Chess* (3. Aufl.) – Notation, Endspiele, Ungleichgewichte, Leichtfiguren, Raum, Zentrum, Bauern, schwache Felder, Opfer, Entwicklung (Morphys Opernpartie), offene Linien, Pläne.
