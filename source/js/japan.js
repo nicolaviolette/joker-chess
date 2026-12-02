@@ -8,10 +8,10 @@ function tex(w, h, draw) { const c = document.createElement('canvas'); c.width =
 // Goldener Paravent mit Fuji, roter Sonne, Wellen und Kranichen
 function byobuTex() {
   return tex(2048, 512, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e9c46a'); gr.addColorStop(1, '#b98b2e'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#b58a35'); gr.addColorStop(1, '#7a5516'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     g.globalAlpha = 0.12; g.strokeStyle = '#7a5a18'; for (let x = 0; x < w; x += 64) for (let y = 0; y < h; y += 64) g.strokeRect(x + (y / 64 % 2) * 32, y, 64, 64); g.globalAlpha = 1;
     // goldene Wolkenbänder
-    g.fillStyle = 'rgba(255,236,170,0.55)';
+    g.fillStyle = 'rgba(240,205,120,0.45)';
     for (const [x, y, l] of [[150, 90, 420], [1300, 70, 520], [700, 150, 360], [1650, 180, 300]]) { g.beginPath(); g.ellipse(x + l / 2, y, l / 2, 26, 0, 0, 7); g.fill(); }
     // Fuji
     g.fillStyle = '#4b5d7a'; g.beginPath(); g.moveTo(560, 470); g.lineTo(940, 150); g.quadraticCurveTo(1010, 120, 1080, 150); g.lineTo(1480, 470); g.closePath(); g.fill();
@@ -27,8 +27,8 @@ function byobuTex() {
       g.fillStyle = '#f5f1e6'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x0 + 120 + k * 8, y0 - 28 + k * 4, 5, 0, 7); g.fill(); }
     }
     // fliegende Kraniche
-    g.strokeStyle = '#2a1a10'; g.lineWidth = 4;
-    for (const [x, y, s] of [[300, 220, 1], [380, 190, 0.8], [1800, 280, 0.9]]) { g.beginPath(); g.moveTo(x - 40 * s, y - 10 * s); g.quadraticCurveTo(x, y + 12 * s, x + 40 * s, y - 14 * s); g.stroke(); }
+    g.strokeStyle = '#2a1a10'; g.lineWidth = 4; g.lineJoin = 'round';
+    for (const [x, y, s] of [[300, 230, 1], [370, 205, 0.8], [430, 240, 0.7], [1820, 290, 0.9]]) { g.beginPath(); g.moveTo(x - 34 * s, y); g.quadraticCurveTo(x - 18 * s, y - 16 * s, x, y); g.quadraticCurveTo(x + 18 * s, y - 16 * s, x + 34 * s, y); g.stroke(); }
   });
 }
 function fanTex() {
@@ -65,7 +65,7 @@ export class JapanDecor {
     const bt = byobuTex(); const panels = 6, pw = 3.5, ph = 11.2;
     for (let i = 0; i < panels; i++) {
       const t = bt.clone(); t.needsUpdate = true; t.repeat.set(1 / panels, 1); t.offset.set(i / panels, 0);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), Std({ map: t, roughness: 0.45, metalness: 0.35, emissive: 0x3a2a08, emissiveIntensity: 0.25 }));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), Std({ map: t, roughness: 0.55, metalness: 0.45, emissive: 0x2a1c06, emissiveIntensity: 0.08 }));
       const a = (i % 2 ? -1 : 1) * 0.28;
       m.position.set((i - (panels - 1) / 2) * pw * 0.96, ph / 2, (i % 2) * 0.9); m.rotation.y = a; byobu.add(m);
       const frameTop = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.14, 0.12), lacq); frameTop.position.set(m.position.x, ph, m.position.z); frameTop.rotation.y = a; byobu.add(frameTop);
@@ -73,7 +73,7 @@ export class JapanDecor {
     tag(byobu, 'byobu');
 
     // --- Maneki-neko (Winkekatze) ---
-    const neko = this.neko = new THREE.Group(); neko.position.set(9.3, 0, -1.8); neko.rotation.y = -0.55; root.add(neko);
+    const neko = this.neko = new THREE.Group(); neko.position.set(8.4, 0, -2.6); neko.rotation.y = -0.6; root.add(neko);
     const white = P({ color: 0xfbf8f2, roughness: 0.35, clearcoat: 0.6 });
     const red = Std({ color: 0xc0392b, roughness: 0.5 });
     const goldM = Std({ color: 0xe0b84a, metalness: 0.9, roughness: 0.25 });
@@ -98,7 +98,7 @@ export class JapanDecor {
     tag(neko, 'neko');
 
     // --- Daruma ---
-    const daruma = this.daruma = new THREE.Group(); daruma.position.set(-9.3, 0, -1.6); daruma.rotation.y = 0.55; root.add(daruma);
+    const daruma = this.daruma = new THREE.Group(); daruma.position.set(-8.4, 0, -2.4); daruma.rotation.y = 0.6; root.add(daruma);
     const dBody = new THREE.Group(); daruma.add(dBody); this.dBody = dBody;
     add(dBody, new THREE.SphereGeometry(0.6, 32, 24), P({ color: 0xc0281f, roughness: 0.3, clearcoat: 0.8 }), [0, 0.68, 0], [1, 1.15, 0.95]);
     add(dBody, new THREE.SphereGeometry(0.4, 32, 24), Std({ color: 0xf3e3c8, roughness: 0.6 }), [0, 0.88, 0.32], [1, 0.85, 0.5]);
@@ -130,12 +130,12 @@ export class JapanDecor {
 
     // --- Origami-Kranich ---
     const cg = craneGeo();
-    const crane = this.crane = new THREE.Group(); crane.position.set(5.9, 0.02, -5.6); crane.rotation.y = 2.4; root.add(crane);
+    const crane = this.crane = new THREE.Group(); crane.position.set(6.1, 0.02, -5.6); crane.rotation.y = 2.4; root.add(crane);
     const cm = new THREE.Mesh(cg, Std({ color: 0xd8443a, roughness: 0.7, side: THREE.DoubleSide, flatShading: true })); cm.scale.setScalar(0.9); crane.add(cm);
     tag(crane, 'crane');
 
     // --- Fächer (Sensu) ---
-    const fan = this.fan = new THREE.Group(); fan.position.set(7.7, 0.03, -2.7); fan.rotation.y = 0.9; root.add(fan);
+    const fan = this.fan = new THREE.Group(); fan.position.set(6.6, 0.03, -1.7); fan.rotation.y = 0.5; root.add(fan);
     const fm = new THREE.Mesh(new THREE.RingGeometry(0.25, 1.0, 40, 1, Math.PI * 0.1, Math.PI * 0.8), Std({ map: fanTex(), side: THREE.DoubleSide, roughness: 0.8 }));
     fm.rotation.x = -Math.PI / 2; fan.add(fm);
     for (let i = 0; i <= 10; i++) { const a = Math.PI * 0.1 + i / 10 * Math.PI * 0.8; const rib = add(fan, new THREE.BoxGeometry(0.02, 0.012, 1.0), Std({ color: 0x3a2414 }), [Math.cos(a) * 0.5, 0.01, -Math.sin(a) * 0.5]); rib.rotation.y = Math.PI / 2 - a; }
@@ -153,7 +153,7 @@ export class JapanDecor {
     }
 
     // --- Fūrin (Windspiel) ---
-    const furin = this.furin = new THREE.Group(); furin.position.set(-4.9, 6.0, -5.8); root.add(furin);
+    const furin = this.furin = new THREE.Group(); furin.position.set(-5.4, 4.7, -5.6); root.add(furin);
     add(furin, new THREE.CylinderGeometry(0.008, 0.008, 2.0), Std({ color: 0x222222 }), [0, 1.0, 0]);
     const glass = add(furin, new THREE.SphereGeometry(0.32, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), P({ color: 0xbfe3ff, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.75, side: THREE.DoubleSide }), [0, 0, 0]);
     glass.rotation.x = 0;
@@ -195,6 +195,6 @@ export class JapanDecor {
     this.furinStrip.rotation.x = Math.sin(t * 2.1) * 0.25 + (wk < 3 ? Math.sin(wk * 11) * 0.5 * Math.exp(-wk) : 0);
     // Paravent: kurzes goldenes Aufschimmern
     const yk = since('byobu');
-    this.byobu.children.forEach((m) => { if (m.material && m.material.emissiveIntensity !== undefined) m.material.emissiveIntensity = 0.25 + (yk < 1.5 ? Math.sin(yk / 1.5 * Math.PI) * 0.6 : 0); });
+    this.byobu.children.forEach((m) => { if (m.material && m.material.emissiveIntensity !== undefined) m.material.emissiveIntensity = 0.08 + (yk < 1.5 ? Math.sin(yk / 1.5 * Math.PI) * 0.7 : 0); });
   }
 }
