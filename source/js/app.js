@@ -7,6 +7,7 @@ import { moveMotifs, imbalanceReport, classify, moveLoss, moveAccuracy, explainM
 import { Net } from './net.js';
 import { $, $$, esc, store, sound, toast, modal, closeModal, modalOpen, fmtClock, sleep, setSound, isSoundOn, today } from './ui.js';
 import { initLearn } from './learn.js';
+import { THEMES, themeById } from './themes.js';
 
 export const LEVELS = [
   { name: 'Kaulquappe', elo: 400, skill: 0, depth: 1, mpv: 8, temp: 260, blunder: 0.28, book: 0.2, desc: 'Lernt gerade erst, wie die Figuren ziehen.' },
@@ -43,6 +44,7 @@ async function boot() {
   engPlay = new Engine('play'); engCoach = new Engine('coach');
   Object.assign(ctx, { scene, engPlay, engCoach });
   engCoach.ready.then((k) => { $('#engineChip').textContent = k === 'stockfish' ? 'Stockfish 10 bereit' : 'Mini-Engine (offline)'; $('#engineChip').classList.add('ok'); });
+  applyTheme(new URLSearchParams(location.search).get('theme') || store.get('theme', 'studio'), false);
   showPos(S.game);
   scene.setOpponent('frog');
   scene.setClock({ w: 0, b: 0, active: null, enabled: false });
@@ -968,6 +970,34 @@ function bindUi() {
   $('#soundBtn').classList.toggle('off', !isSoundOn());
   $('#panelToggle').onclick = () => document.body.classList.toggle('panel-open');
 }
+// ======================= Design =======================
+const CSS_KEYS = [...new Set(THEMES.flatMap((t) => Object.keys(t.css)))];
+function applyTheme(id, save = true) {
+  const T = themeById(id);
+  const root = document.documentElement.style;
+  for (const k of CSS_KEYS) { if (k === 'color-scheme') continue; if (T.css[k]) root.setProperty(k, T.css[k]); else root.removeProperty(k); }
+  root.colorScheme = T.css['color-scheme'] || 'dark';
+  scene.applyTheme(T.scene);
+  S.theme = T.id;
+  if (save) store.set('theme', T.id);
+}
+function openThemes() {
+  const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+  const cards = THEMES.map((t) => {
+    const b = t.scene.board, sq = Array.from({ length: 16 }, (_, i) => `<i style="background:${((i % 4) + Math.floor(i / 4)) % 2 ? b.dark[0] : b.light[0]}"></i>`).join('');
+    const bg = t.css['--bg'] || '#0f0c0a';
+    return `<button class="tcard ${S.theme === t.id ? 'on' : ''}" data-theme="${t.id}">
+      <div class="tprev" style="background:radial-gradient(circle at 50% 40%, ${hex(t.scene.light.spot)}33, ${hex(t.scene.bg)} 70%)">
+        <div class="tb8" style="border-color:${t.scene.frame.base}">${sq}</div>
+        <span class="tp" style="left:calc(50% - 34px);background:${hex(t.scene.pieces.w)}"></span><span class="tp" style="left:calc(50% + 18px);background:${hex(t.scene.pieces.b)};border:1px solid #888"></span>
+        <span style="position:absolute;right:10px;top:10px;width:18px;height:18px;border-radius:50%;background:${t.css['--green2'] || '#2f9e44'}"></span>
+        <span style="position:absolute;right:32px;top:10px;width:18px;height:18px;border-radius:50%;background:${t.css['--gold'] || '#f0c060'}"></span>
+      </div>
+      <div class="tinfo"><b>${t.name}</b><span>${t.desc}</span></div></button>`;
+  }).join('');
+  const { card } = modal(`<h2>Design wählen</h2><p class="muted small">Klick probiert das Design sofort am Tisch aus – Raum, Brett, Figuren, Licht und Menüs. Die Wahl wird gespeichert.</p><div class="themes">${cards}</div>`, { wide: true });
+  $$('.tcard', card).forEach((b) => (b.onclick = () => { applyTheme(b.dataset.theme); $$('.tcard', card).forEach((x) => x.classList.toggle('on', x === b)); toast('Design: ' + themeById(b.dataset.theme).name, 1400); }));
+}
 function cycleView() { const order = ['seat', 'top', 'low']; const v = order[(order.indexOf(scene.view || 'seat') + 1) % 3]; scene.setView(v); toast({ seat: 'Ansicht: Am Tisch', top: 'Ansicht: Von oben', low: 'Ansicht: Tief' }[v], 1200); }
 function act(a) {
   switch (a) {
@@ -989,6 +1019,7 @@ function act(a) {
     case 'book': learn.open('book'); break;
     case 'mistakes': learn.open('mistakes'); break;
     case 'about': openAbout(); break;
+    case 'theme': openThemes(); break;
     case 'roadmap': closeModal(); learn.openRoadmap(); break;
   }
 }

@@ -1,6 +1,6 @@
 // Baut eine einzelne, eigenständige index.html (alle eigenen Module inline)
 import fs from 'fs';
-const order = ['chess', 'mini', 'engine', 'ui', 'openings', 'coach', 'lessons', 'net', 'scene', 'learn', 'app'];
+const order = ['chess', 'mini', 'engine', 'ui', 'openings', 'coach', 'lessons', 'net', 'themes', 'scene', 'learn', 'app'];
 const read = (n) => fs.readFileSync(`js/${n}.js`, 'utf8');
 
 function transform(name, src) {
