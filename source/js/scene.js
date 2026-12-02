@@ -500,7 +500,7 @@ export class Table3D {
   setView(view, instant = false) {
     this.view = view;
     const s = this.orientation === 'w' ? 1 : -1;
-    const to = view === 'top' ? new THREE.Vector3(0, 18, 0.9 * s) : view === 'low' ? new THREE.Vector3(0, 8.5, 12.5 * s) : new THREE.Vector3(0, 13.5, 9.5 * s);
+    const to = view === 'top' ? new THREE.Vector3(0, 14.5, 1.2 * s) : view === 'low' ? new THREE.Vector3(0, 8.5, 12.5 * s) : new THREE.Vector3(0, 13.5, 9.5 * s);
     const tgt = view === 'top' ? new THREE.Vector3(0, 0, 0.3 * s) : view === 'low' ? new THREE.Vector3(0, 1.2, -1.2 * s) : new THREE.Vector3(0, 0.3, -1.0 * s);
     if (instant) { this.camera.position.copy(to); this.controls.target.copy(tgt); this.controls.update(); return; }
     const from = this.camera.position.clone(), ft = this.controls.target.clone();
